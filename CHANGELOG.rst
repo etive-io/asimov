@@ -1,3 +1,56 @@
+0.8.3
+=====
+
+This is a bug-fix release for the v0.8 series. Apart from the monitor fixes, which were found
+on this branch, the changes are backported from the main development line.
+
+Bug Fixes
+---------
+
+**The Monitor Job Uses the Project's Accounting Tag**
+  ``asimov start`` took the accounting tag for the monitor's cron job from
+  ``[asimov start] accounting`` before the project's ``condor/accounting``. The packaged
+  ``asimov.conf`` sets the former, and ``asimov init`` copies it into every project, so the cron
+  job was charged to that tag whatever the project was configured with, and pools which don't
+  accept it refused the job. ``condor/accounting`` now takes precedence, with
+  ``[asimov start]`` as the fallback, so projects with no accounting configured behave as
+  before. When no schedd accepts a job the refusal is now reported, instead of being hidden
+  behind an ``UnboundLocalError``.
+
+**Dry Runs Leave Event Repositories Alone**
+  ``asimov manage build --dryrun`` created, checked out and pulled the repository of every event
+  with an analysis whose configuration had not been built yet. A dry run now never touches the
+  repository. Asimov also no longer tries to pull a repository which has no remote.
+
+Performance
+-----------
+
+Large ledgers are handled much faster. ``get_all_latest`` no longer copies the dependency graph
+once for every analysis, applying a blueprint loads each event once, collecting PSDs and assets
+reads an analysis's dependencies once, and checking that an analysis name is unique uses a
+single query.
+
+Testing
+-------
+
+The bundled testing pipelines now render a configuration file from their templates and print it,
+along with the ledger dump, at the start of each job. The end-to-end HTCondor tests check that
+settings such as the approximant and the priors reach the configuration, including settings
+inherited from project defaults and overridden by an analysis, and collect the configurations
+and job output for review.
+
+GitHub Pull Requests
+--------------------
+
++ `github#326 <https://github.com/etive-io/asimov/pull/326>`_: Fix the LDG-parity workflow's monitor steps, and the monitor accounting bug they then found
++ Backported from the main development line:
+  `github#251 <https://github.com/etive-io/asimov/pull/251>`_,
+  `github#252 <https://github.com/etive-io/asimov/pull/252>`_,
+  `github#254 <https://github.com/etive-io/asimov/pull/254>`_,
+  `github#255 <https://github.com/etive-io/asimov/pull/255>`_,
+  `github#256 <https://github.com/etive-io/asimov/pull/256>`_ and
+  `github#332 <https://github.com/etive-io/asimov/pull/332>`_
+
 0.8.2
 =====
 
