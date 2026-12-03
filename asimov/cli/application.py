@@ -1279,6 +1279,12 @@ def apply(file, event, plugin, update, update_unstarted, name, iterate, dry_run,
     if output_format != "text" and not dry_run:
         raise click.UsageError("--format is for --dry-run.")
     current_ledger = get_ledger()
+    if current_ledger is None:
+        # Stop before anything is written to a directory which isn't a project.
+        raise click.ClickException(
+            f"There is no asimov project in {os.getcwd()}. "
+            "Run `asimov init` there, or run this from the project directory."
+        )
     if not dry_run:
         setup_file_logging()
     if plugin:
