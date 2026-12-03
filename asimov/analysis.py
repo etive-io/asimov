@@ -1707,7 +1707,7 @@ class SimpleAnalysis(Analysis):
         needs_value = self.meta.pop("needs", None)
         self._needs = cast(List[Any], needs_value) if needs_value is not None else []
 
-        self.comment = kwargs.get("comment", None)
+        self.comment = comment
 
         # The hooks of a type, in the order in which they are called. (Only the
         # analyses of a subject have them: a subject analysis or a project analysis
@@ -1870,10 +1870,7 @@ class SubjectAnalysis(Analysis):
         from asimov.pipelines import get_pipeline_class
         self.pipeline = get_pipeline_class(pipeline)(self)
 
-        if "comment" in kwargs:
-            self.comment = kwargs["comment"]
-        else:
-            self.comment = None
+        self.comment = comment
 
     def resolve_analyses(self):
         """
