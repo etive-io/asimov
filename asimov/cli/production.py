@@ -7,7 +7,6 @@ from asimov import config, retention, retry
 from asimov.context import resolve_path
 from asimov.context import active_ledger as ledger
 
-from asimov.event import Production
 from asimov.storage import Store
 
 
@@ -17,91 +16,6 @@ def production():
     Commands to handle productions.
     """
     pass
-
-
-@click.argument("pipeline")
-@click.argument("event")
-@click.option(
-    "--family",
-    "family",
-    default="Prod",
-    help="The family name of the production, e.g. `prod`.",
-)
-@click.option(
-    "--comment", "comment", default=None, help="A comment to attach to the production"
-)
-@click.option(
-    "--needs",
-    "needs",
-    multiple=True,
-    default=[],
-    help="A list of productions which are requirements",
-)
-@click.option(
-    "--template",
-    "template",
-    default=None,
-    help="The configuration template for the production.",
-)
-@click.option(
-    "--status", "status", default="ready", help="The initial status of the production."
-)
-@click.option(
-    "--approximant",
-    "approximant",
-    default=None,
-    help="The waveform approximant to be used in the production.",
-)
-@production.command(help="Add a new production to an event")
-def create(event, pipeline, family, comment, needs, template, status, approximant):
-    """
-    Add a new production to an event.
-
-    """
-
-    event = ledger.get_event(event)[0]
-    #
-    event_prods = event.productions
-    names = [production.name for production in event_prods]
-    family_entries = [int(name.split(family)[1]) for name in names if family in name]
-    #
-    if "bayeswave" in needs:
-        bw_entries = [
-            production.name
-            for production in event_prods
-            if ("bayeswave" in production.pipeline.lower())
-            and (production.review.status not in {"REJECTED", "DEPRECATED"})
-        ]
-        needs = bw_entries
-    #
-    production = {
-        "comment": comment,
-        "pipeline": pipeline,
-        "status": status,
-        "waveform": {},
-    }
-    if needs:
-        production["needs"] = needs
-    if template:
-        production["template"] = template
-    if approximant:
-        production["waveform"]["approximant"] = approximant
-    if len(family_entries) > 0:
-        number = max(family_entries) + 1
-    else:
-        number = 0
-    production_dict = {f"{family}{number}": production}
-    production = Production.from_dict(production_dict, event=event)
-    #
-    event.add_production(production)
-    click.secho(f"Production added to {event.name}")
-    click.echo(f"\t{production}")
-
-    if config.get("ledger", "engine") == "yamlfile":
-        ledger.events[event.name] = event.to_dict()
-        ledger.save()
-    else:
-        ledger.update_event(event)
 
 
 @click.option(
