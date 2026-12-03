@@ -209,6 +209,21 @@ terms:
       A path to a configuration template to use instead of the pipeline's
       bundled template.
     used by: [asimov.analysis.Analysis.make_config]
+  command:
+    description: >-
+      The command an analysis runs with the built-in command pipeline, as a
+      list of words (or one string, split as a shell would). ``{inputs.NAME}``
+      is filled in from the assets of the analyses it needs, and
+      ``{outputs.NAME}`` with the path of one of its ``outputs``. An analysis
+      with a ``command`` and no ``pipeline`` uses the command pipeline.
+    used by: [asimov.pipelines.command.CommandPipeline]
+  outputs:
+    type: mapping
+    description: >-
+      What a command-pipeline analysis writes, by name: a path relative to
+      the run directory, or a mapping with a ``path`` (and ``retention``).
+      The analysis is complete when they exist, and they are its assets.
+    used by: [asimov.pipelines.command.CommandPipeline]
   executable:
     type: string
     description: >-
@@ -389,8 +404,11 @@ terms:
 
   download:
     type: list
-    owner: gwdata
-    description: The data products (e.g. ``frames``) a data-fetching analysis should download.
+    description: >-
+      The data products a data-fetching analysis should download, in the
+      names its pipeline gives them (``frames`` or ``psds`` for gwdata,
+      ``epoch astrometry`` for gaiadata).
+    used by: [gwdata, gaiadata]
 
   # ------------------------------------------------------------------
   # Noise / PSDs.
