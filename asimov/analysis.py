@@ -130,6 +130,11 @@ _DERIVED_SETTINGS = (
         lambda meta: (meta.get("likelihood") or {}).get("reference frequency"),
     ),
     ("waveform", "approximant", lambda meta: meta.get("approximant")),
+    (
+        "waveform",
+        "pn amplitude order",
+        lambda meta: (meta.get("priors") or {}).get("amplitude order"),
+    ),
 )
 
 
@@ -2734,6 +2739,18 @@ class GravitationalWaveTransient(SimpleAnalysis):
             # inherited by every analysis on each load, and must not overwrite
             # the value an existing analysis already migrated (and froze).
             self.meta["waveform"].setdefault("reference frequency", ref_freq)
+        priors = self.meta.get("priors") or {}
+        if (
+            "amplitude order" in priors
+            and "pn amplitude order" not in self.meta["waveform"]
+        ):
+            self.logger.warning(
+                "Found 'amplitude order' in the 'priors' section; this is "
+                "deprecated. Please move it to 'waveform: pn amplitude order'. "
+                "It has been automatically migrated for this run."
+            )
+            # Copied rather than moved: it stays where the ledger has it.
+            self.meta["waveform"]["pn amplitude order"] = priors["amplitude order"]
 
     def after_build(self):
         # Gather the PSDs for the job
