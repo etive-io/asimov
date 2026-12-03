@@ -2,14 +2,14 @@ name: Python multi-OS
 
 on:
   push:
-    branches: [ main, v*-release, v*-preview ]
+    branches: [ main, 'release/**', v*-release, v*-preview ]
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
   pull_request:
-    branches: [ main, v*-release, v*-preview ]
+    branches: [ main, 'release/**', v*-release, v*-preview ]
 
 jobs:
   build-ubuntu-python:
@@ -98,12 +98,12 @@ jobs:
         branches=$(git branch -r --contains ${{ github.ref }})
         echo "Branches containing this tag: $branches"
 
-        if echo "$branches" | grep -E "origin/main|origin/.*-preview"; then
-          echo "Tag is on main or *-preview branch"
+        if echo "$branches" | grep -E "origin/(main$|release/|v[^/]*-(release|preview)$)"; then
+          echo "Tag is on main or a release branch"
           echo "publish=true" >> $GITHUB_OUTPUT
         else
-          echo "Tag is not on main or *-preview branch"
-          echo "publish=false" >> $GITHUB_OUTPUT
+          echo "::error::${{ github.ref_name }} is not on main or a release branch, so it was not published"
+          exit 1
         fi
 
     - name: Set up Python
@@ -142,14 +142,14 @@ jobs:
       run: |
         # Remove 'v' prefix from tag to match changelog version
         VERSION="${{ github.ref_name }}"
-        VERSION="${VERSION#v}"
+        export VERSION="${VERSION#v}"
 
         # Extract the changelog section for this version
         python3 << 'EOF' > release_notes.md
+        import os
         import re
-        import sys
 
-        version = "$VERSION"
+        version = os.environ["VERSION"]
 
         try:
             with open('CHANGELOG.rst', 'r') as f:
