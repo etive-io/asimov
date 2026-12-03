@@ -211,6 +211,53 @@ class _DerivedSettings:
                     self.analysis("other").meta["likelihood"]["maximum frequency"], OLD_MAXIMUM
                 )
 
+    def amplitude_order(self, name="pe"):
+        return self.analysis(name).meta["waveform"].get("pn amplitude order")
+
+    def event_amplitude_order(self, value, **kwargs):
+        self.apply(
+            f"kind: event\nname: GW150914\npriors: {{amplitude order: {value}}}\n", **kwargs
+        )
+
+    def test_old_amplitude_order_is_taken_from_the_event(self):
+        """``priors: amplitude order`` is the old place for this setting."""
+        self.event_amplitude_order(1, update_page=True)
+        self.add_analysis()
+        self.ledger = self.load()
+        self.assertEqual(self.amplitude_order(), 1)
+
+    def test_old_amplitude_order_is_taken_from_the_analysis(self):
+        self.add_analysis(extra="priors: {amplitude order: 4}\n")
+        self.ledger = self.load()
+        self.assertEqual(self.amplitude_order(), 4)
+
+    def test_the_waveform_amplitude_order_wins(self):
+        self.add_analysis(
+            extra="priors: {amplitude order: 4}\nwaveform: {pn amplitude order: 0}\n"
+        )
+        self.ledger = self.load()
+        self.assertEqual(self.amplitude_order(), 0)
+
+    def test_no_amplitude_order_is_invented(self):
+        self.add_analysis()
+        self.assertIsNone(self.amplitude_order())
+
+    def test_unstarted_analyses_follow_a_changed_amplitude_order(self):
+        self.event_amplitude_order(1, update_page=True)
+        self.add_analysis()
+        self.resave()
+        self.event_amplitude_order(9, update_unstarted=True)
+        self.ledger = self.load()
+        self.assertEqual(self.amplitude_order(), 9)
+
+    def test_a_finished_analysis_keeps_its_amplitude_order(self):
+        self.event_amplitude_order(1, update_page=True)
+        self.add_analysis()
+        self.set_status("finished")
+        self.event_amplitude_order(9, update_unstarted=True)
+        self.ledger = self.load()
+        self.assertEqual(self.amplitude_order(), 1)
+
 
 class CopiedMaximumFrequencyTests(unittest.TestCase):
     def test_maximum_frequency_copied_from_quality_stays_stored(self):
