@@ -88,6 +88,102 @@ def subjects_dirname(subjects):
     digest = hashlib.sha1(joined.encode()).hexdigest()[:12]
     return f"{len(list(subjects))}-subjects-{digest}"
 
+# Analyses in these states have not yet used their settings.
+UNSTARTED_STATES = {"ready", "wait"}
+
+
+def _maximum_frequency_from_sample_rate(meta):
+    """The maximum frequency for each detector, given only the sample rate."""
+    sample_rate = (meta.get("likelihood") or {}).get("sample rate")
+    if sample_rate is None or "interferometers" not in meta:
+        return None
+    # Account for the PSD roll-off with the 0.875 factor
+    return {ifo: int(0.875 * sample_rate / 2) for ifo in meta["interferometers"]}
+
+
+def _derived_maximum_frequency(meta):
+    """The maximum frequency asimov gives an analysis which doesn't set one."""
+    quality = meta.get("quality") or {}
+    if "maximum frequency" in quality:
+        return quality["maximum frequency"]
+    return _maximum_frequency_from_sample_rate(meta)
+
+
+# The settings which asimov works out from others, as (section, key, rule).
+_DERIVED_SETTINGS = (
+    ("likelihood", "maximum frequency", _derived_maximum_frequency),
+    (
+        "likelihood",
+        "minimum frequency",
+        lambda meta: (meta.get("quality") or {}).get("minimum frequency"),
+    ),
+    (
+        "waveform",
+        "reference frequency",
+        lambda meta: (meta.get("likelihood") or {}).get("reference frequency"),
+    ),
+    ("waveform", "approximant", lambda meta: meta.get("approximant")),
+)
+
+
+def remove_derived_settings(own, inherited):
+    """
+    Remove, in place, the settings of an analysis which were worked out from
+    other settings.
+
+    A ledger can hold these as though the analysis had set them. One is taken
+    to be derived if nothing the analysis inherits sets it, and it has exactly
+    the value which would be derived for it.
+
+    Parameters
+    ----------
+    own : dict
+        The settings of the analysis.
+    inherited : dict
+        The settings it inherits, from the project, pipeline and subject.
+
+    Returns
+    -------
+    list
+        The settings removed, for :func:`restore_derived_settings`.
+    """
+    effective = update(deepcopy(inherited), deepcopy(own))
+    removed = []
+    for section, key, rule in _DERIVED_SETTINGS:
+        if (inherited.get(section) or {}).get(key) is not None:
+            continue
+        value = (own.get(section) or {}).get(key)
+        if value is not None and value == rule(effective):
+            removed.append((section, key, rule))
+    for section, key, _ in removed:
+        del own[section][key]
+        if not own[section]:
+            del own[section]
+    return removed
+
+
+def restore_derived_settings(own, inherited, removed):
+    """
+    Work out again, in place, settings which :func:`remove_derived_settings`
+    removed, once the settings they come from have changed.
+
+    The maximum frequency is left out: it is worked out when the analysis is
+    loaded. The others are stored, as some pipelines read them while they are
+    being constructed, which is before that happens.
+    """
+    effective = update(deepcopy(inherited), deepcopy(own))
+    for section, key, rule in removed:
+        if key == "maximum frequency":
+            continue
+        if (own.get(section) or {}).get(key) is not None:
+            continue
+        if (inherited.get(section) or {}).get(key) is not None:
+            continue
+        value = rule(effective)
+        if value is not None:
+            own.setdefault(section, {})[key] = deepcopy(value)
+
+
 class Analysis:
     """
     The base class for all other types of analysis.
@@ -1190,11 +1286,32 @@ class Analysis:
         if "productions" in dictionary:
             dictionary.pop("productions")
 
+        self._omit_derived_maximum_frequency(dictionary)
+
         if not event:
             output = dictionary
         else:
             output = {self.name: dictionary}
         return output
+
+    def _omit_derived_maximum_frequency(self, dictionary):
+        """
+        Leave a maximum frequency which was worked out from the sample rate out
+        of the stored form of an analysis until it has started, so that it
+        follows any change to the sample rate. Once it has started it is kept,
+        as a record of what it used.
+        """
+        derived = getattr(self, "_derived_maximum_frequency", None)
+        if derived is None or str(self.status).lower() not in UNSTARTED_STATES:
+            return
+        likelihood = dictionary.get("likelihood")
+        if isinstance(likelihood, dict) and likelihood.get("maximum frequency") == derived:
+            # A copy: this may be the section in ``self.meta``
+            likelihood = {k: v for k, v in likelihood.items() if k != "maximum frequency"}
+            if likelihood:
+                dictionary["likelihood"] = likelihood
+            else:
+                del dictionary["likelihood"]
 
 
 class SimpleAnalysis(Analysis):
@@ -2233,14 +2350,12 @@ class GravitationalWaveTransient(SimpleAnalysis):
                 self.meta["likelihood"]["minimum frequency"] = self.meta["quality"]["minimum frequency"]
 
         # Calculate maximum frequency from sample rate if not provided
+        self._derived_maximum_frequency = None
         if "sample rate" in self.meta["likelihood"] and "interferometers" in self.meta:
             if "maximum frequency" not in self.meta["likelihood"]:
-                self.meta["likelihood"]["maximum frequency"] = {}
-                # Account for the PSD roll-off with the 0.875 factor
-                for ifo in self.meta["interferometers"]:
-                    self.meta["likelihood"]["maximum frequency"][ifo] = int(
-                        0.875 * self.meta["likelihood"]["sample rate"] / 2
-                    )
+                derived = _maximum_frequency_from_sample_rate(self.meta)
+                self.meta["likelihood"]["maximum frequency"] = derived
+                self._derived_maximum_frequency = dict(derived)
 
         if ("quality" in self.meta) and ("event time" in self.meta):
             if ("segment start" not in self.meta["quality"]) and (
