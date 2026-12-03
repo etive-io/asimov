@@ -68,6 +68,27 @@ Please fix the error and then remove the `yaml-error` label from this issue.
         return text
 
 
+_reported_unloaded = set()
+
+
+def report_unloaded(log, subject, name, error):
+    """
+    Say that an analysis in the ledger couldn't be loaded.
+
+    The analysis is left out of everything asimov does, so the first report of
+    each in a process is an error, which is shown on the terminal.
+    """
+    key = (resolve_path("."), subject, name)
+    report = log.warning if key in _reported_unloaded else log.error
+    _reported_unloaded.add(key)
+    report(
+        "Skipped loading production %r for event %r: %s "
+        "It is still in the ledger, but won't be monitored, built or submitted "
+        "until this is fixed.",
+        name, subject, error,
+    )
+
+
 class Event:
     """
     A specific gravitational wave event or trigger.
@@ -159,6 +180,9 @@ class Event:
         self.meta.pop('ledger', None)
 
         self.productions = []
+        # Analyses which are in the ledger but couldn't be built, by name. Where
+        # saving this subject would rewrite them, what the ledger held is kept.
+        self.unloaded = {}
         self.graph = nx.DiGraph()
 
         if "productions" in kwargs:
@@ -184,6 +208,7 @@ class Event:
                         SubjectAnalysis.from_dict(prod_meta, subject=self)
                     )
                 else:
+                    stored = deepcopy(prod_meta)
                     try:
                         built = Production.from_dict(
                             prod_meta, subject=self, ledger=self.ledger
@@ -191,10 +216,9 @@ class Event:
                     except (PipelineNotInstalled, AnalysisTypeError) as error:
                         # A plugin is missing: leave this analysis out (as the database
                         # ledger does), rather than make the whole subject unreadable.
-                        logger.warning(
-                            "Skipped loading production %r for event %r: %s",
-                            prod_meta.get("name"), self.name, error,
-                        )
+                        name = stored.get("name")
+                        self.unloaded[name] = {name: stored}
+                        report_unloaded(logger, self.name, name, error)
                         continue
                     self.add_production(built)
         # After all productions are added, update the graph to build dependency edges
@@ -379,6 +403,12 @@ class Event:
         if production.name in [production_o.name for production_o in self.productions]:
             raise ValueError(
                 f"A production with this name already exists for {self.name}. New productions must have unique names."
+            )
+
+        if production.name in self.unloaded:
+            raise ValueError(
+                f"A production with this name already exists for {self.name}, "
+                "although it couldn't be loaded."
             )
 
         self.productions.append(production)
@@ -609,6 +639,10 @@ class Event:
                 # Store production metadata keyed by its name so it can be
                 # reconstructed losslessly when reloading the ledger.
                 data["productions"].append({production.name: production.to_dict(event=False)})
+            # Leaving out those which couldn't be loaded would delete them.
+            data["productions"].extend(
+                deepcopy(stored) for stored in self.unloaded.values() if stored
+            )
 
         data["working directory"] = self.work_dir
         if "ledger" in data:
