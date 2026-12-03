@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from asimov import config
+from asimov.analysis import remove_derived_settings, restore_derived_settings
 from asimov.cli.application import apply_page
 from asimov.cli.project import make_project
 from asimov.ledger import Ledger, YAMLLedger
@@ -174,23 +175,53 @@ class _DerivedSettings:
         self.assertEqual(stored["likelihood"]["minimum frequency"], {"H1": 20, "L1": 20})
         self.assertNotIn("maximum frequency", stored["likelihood"])
 
-    def test_unstarted_analyses_follow_changed_project_defaults(self):
-        self.apply(
-            "kind: event\nname: GW170817\ninterferometers: [H1, L1]\nevent time: 1187008882.4\n"
-        )
-        self.apply("kind: configuration\nlikelihood: {sample rate: 4096}\n")
-        self.apply(
-            "kind: analysis\nname: pe\npipeline: simpletestpipeline\n", event="GW170817"
-        )
-        event = self.ledger.get_event("GW170817")[0]
-        self.ledger.update_event(event)
-        self.ledger.save()
-        self.apply(
-            "kind: configuration\nlikelihood: {sample rate: 2048}\n", update_page=True
-        )
-        self.ledger = self.load()
-        meta = self.ledger.get_event("GW170817")[0].productions[0].meta
-        self.assertEqual(meta["likelihood"]["maximum frequency"], NEW_MAXIMUM)
+    def test_plain_update_freezes_the_maximum_frequency(self):
+        """Without --update-unstarted even a ready analysis keeps its settings."""
+        for reload_first in [False, True]:
+            with self.subTest(reload_first=reload_first):
+                self.tearDown()
+                self.setUp()
+                self.add_analysis()
+                if reload_first:
+                    self.ledger = self.load()
+                    self.resave()
+                self.apply(
+                    "kind: event\nname: GW150914\n"
+                    "likelihood: {sample rate: 2048, maximum frequency: {H1: 500, L1: 500}}\n",
+                    update_page=True,
+                )
+                self.ledger = self.load()
+                self.assertEqual(
+                    self.analysis().meta["likelihood"]["maximum frequency"], OLD_MAXIMUM
+                )
+
+    def test_other_kinds_of_analysis_keep_their_settings(self):
+        """Only gravitational-wave analyses have settings derived for them."""
+        for extra in ["type: simple\n", "analyses: [pe]\n"]:
+            with self.subTest(extra=extra):
+                self.tearDown()
+                self.setUp()
+                self.add_analysis()
+                self.add_analysis(
+                    "other", extra + "likelihood: {maximum frequency: {H1: 1792, L1: 1792}}\n"
+                )
+                self.update()
+                self.ledger = self.load()
+                self.assertEqual(
+                    self.analysis("other").meta["likelihood"]["maximum frequency"], OLD_MAXIMUM
+                )
+
+
+class CopiedMaximumFrequencyTests(unittest.TestCase):
+    def test_maximum_frequency_copied_from_quality_stays_stored(self):
+        """Like the other copies, it may be read while a pipeline is constructed."""
+        maximum = {"H1": 700, "L1": 700}
+        inherited = {"quality": {"maximum frequency": maximum}}
+        own = {"likelihood": {"maximum frequency": dict(maximum)}}
+        removed = remove_derived_settings(own, inherited)
+        self.assertNotIn("likelihood", own)
+        restore_derived_settings(own, inherited, removed)
+        self.assertEqual(own["likelihood"]["maximum frequency"], maximum)
 
 
 class YAMLLedgerDerivedSettingsTests(_DerivedSettings, unittest.TestCase):
@@ -199,3 +230,27 @@ class YAMLLedgerDerivedSettingsTests(_DerivedSettings, unittest.TestCase):
 
 class DatabaseLedgerDerivedSettingsTests(_DerivedSettings, unittest.TestCase):
     engine = "sqlite"
+
+    def test_unstarted_analyses_follow_changed_project_defaults(self):
+        # (Not on the YAML ledger: it copies the project defaults into events
+        # when it saves them, so the sample rate itself no longer follows.)
+        self.apply(
+            "kind: event\nname: GW170817\ninterferometers: [H1, L1]\nevent time: 1187008882.4\n"
+        )
+        self.apply("kind: configuration\nlikelihood: {sample rate: 4096}\n")
+        self.apply(
+            "kind: analysis\nname: pe\npipeline: simpletestpipeline\n", event="GW170817"
+        )
+        self.ledger = self.load()
+        event = self.ledger.get_event("GW170817")[0]
+        self.assertEqual(
+            event.productions[0].meta["likelihood"]["maximum frequency"], OLD_MAXIMUM
+        )
+        self.ledger.update_event(event)
+        self.ledger.save()
+        self.apply(
+            "kind: configuration\nlikelihood: {sample rate: 2048}\n", update_page=True
+        )
+        self.ledger = self.load()
+        meta = self.ledger.get_event("GW170817")[0].productions[0].meta
+        self.assertEqual(meta["likelihood"]["maximum frequency"], NEW_MAXIMUM)

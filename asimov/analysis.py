@@ -133,6 +133,20 @@ _DERIVED_SETTINGS = (
 )
 
 
+def freeze_derived_maximum_frequency(own, inherited):
+    """
+    Add to the settings of an analysis, in place, the maximum frequency which
+    would be derived for it, so that it is kept if the settings it inherits
+    change.
+    """
+    effective = update(deepcopy(inherited), deepcopy(own))
+    if (effective.get("likelihood") or {}).get("maximum frequency") is not None:
+        return
+    value = _derived_maximum_frequency(effective)
+    if value is not None:
+        own.setdefault("likelihood", {})["maximum frequency"] = deepcopy(value)
+
+
 def remove_derived_settings(own, inherited):
     """
     Remove, in place, the settings of an analysis which were worked out from
@@ -174,13 +188,16 @@ def restore_derived_settings(own, inherited, removed):
     Work out again, in place, settings which :func:`remove_derived_settings`
     removed, once the settings they come from have changed.
 
-    The maximum frequency is left out: it is worked out when the analysis is
-    loaded. The others are stored, as some pipelines read them while they are
-    being constructed, which is before that happens.
+    A maximum frequency which comes from the sample rate is left out: it is
+    worked out when the analysis is loaded. Values copied from other settings
+    are stored, as some pipelines read them while they are being constructed,
+    which is before that happens.
     """
     effective = update(deepcopy(inherited), deepcopy(own))
     for section, key, rule in removed:
-        if key == "maximum frequency":
+        if key == "maximum frequency" and "maximum frequency" not in (
+            effective.get("quality") or {}
+        ):
             continue
         if (own.get(section) or {}).get(key) is not None:
             continue
