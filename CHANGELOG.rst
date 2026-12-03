@@ -7,6 +7,22 @@ on this branch, the changes are backported from the main development line.
 Bug Fixes
 ---------
 
+**Unstarted Analyses Follow Derived Settings**
+  An analysis which doesn't set a maximum frequency is given one worked out from the sample
+  rate. This was stored in the ledger, and ``apply --update-unstarted`` then treated it as
+  the analysis's own setting, so changing the sample rate left the old maximum frequency in
+  place. Settings copied from deprecated locations (the ``quality`` minimum and maximum
+  frequencies, the ``likelihood`` reference frequency and ``approximant``) behaved the same
+  way. The derived maximum frequency is now only stored once an analysis has started, and an
+  update of unstarted analyses derives all of these again, including values already stored
+  by earlier versions. A value set on an analysis which is exactly what would be derived is
+  indistinguishable from a derived one, and is treated as one.
+
+**Updating a YAML Ledger Keeps Analysis Settings**
+  ``apply --update`` on a YAML ledger let the old event settings overwrite settings made on
+  an analysis, including a finished one. The analysis's settings now take precedence, as
+  they already did on the database ledger.
+
 **The Monitor Job Uses the Project's Accounting Tag**
   ``asimov start`` took the accounting tag for the monitor's cron job from
   ``[asimov start] accounting`` before the project's ``condor/accounting``. The packaged

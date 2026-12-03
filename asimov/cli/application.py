@@ -16,7 +16,14 @@ import yaml
 
 from asimov import LOGGER_LEVEL, logger
 import asimov.event
-from asimov.analysis import ProjectAnalysis
+from asimov.analysis import (
+    UNSTARTED_STATES,
+    GravitationalWaveTransient,
+    ProjectAnalysis,
+    freeze_derived_maximum_frequency,
+    remove_derived_settings,
+    restore_derived_settings,
+)
 from asimov.ledger import Ledger
 from asimov.utils import update
 from asimov.strategies import expand_strategy
@@ -114,11 +121,6 @@ def next_available_name(name, existing_names):
     return f"{stem}-{n}"
 
 
-# Analyses in these states have not yet used the event settings, so an event
-# update with update_unstarted=True lets them inherit the new values.
-UNSTARTED_STATES = {"ready", "wait"}
-
-
 def _refresh_inherited(analysis_meta, old_event, new_event):
     """
     Give an analysis the new event values for every setting it merely
@@ -131,6 +133,47 @@ def _refresh_inherited(analysis_meta, old_event, new_event):
             _refresh_inherited(current, old_event.get(key) or {}, value)
         elif key not in analysis_meta or current == old_event.get(key):
             analysis_meta[key] = deepcopy(value)
+
+
+def _derives_settings(parameters):
+    """
+    Whether the analysis which a stored document describes is of a type which
+    has settings derived for it (which one that combines others is not).
+    """
+    return not ("analyses" in parameters or "productions" in parameters)
+
+
+def _inherited_settings(ledger, pipeline, event_meta):
+    """The settings an analysis inherits from its project, pipeline and event."""
+    inherited = deepcopy(ledger.get_defaults())
+    pipelines = ledger.data.get("pipelines") or {}
+    update(inherited, deepcopy(pipelines.get(str(pipeline).lower()) or {}))
+    return update(inherited, deepcopy(event_meta))
+
+
+def _update_unstarted_analysis(
+    ledger, analysis_meta, pipeline, old_event, new_event, refresh, derives
+):
+    """
+    Move the settings of an analysis which has not started onto new event
+    settings. Settings which were derived from the old ones are not the
+    analysis's own, so they are derived again.
+
+    ``refresh`` says whether ``analysis_meta`` holds a copy of the settings
+    the analysis inherits, which must be replaced. ``derives`` says whether it
+    is of a type which has settings derived for it.
+    """
+    removed = []
+    if derives:
+        removed = remove_derived_settings(
+            analysis_meta, _inherited_settings(ledger, pipeline, old_event)
+        )
+    if refresh:
+        _refresh_inherited(analysis_meta, old_event, new_event)
+    updated_event = update(deepcopy(old_event), deepcopy(new_event))
+    restore_derived_settings(
+        analysis_meta, _inherited_settings(ledger, pipeline, updated_event), removed
+    )
 
 
 def _update_event_in_database_ledger(ledger, event_obj, update_unstarted=False):
@@ -154,8 +197,19 @@ def _update_event_in_database_ledger(ledger, event_obj, update_unstarted=False):
 
     for production in existing.productions:
         if update_unstarted and str(production.status).lower() in UNSTARTED_STATES:
-            _refresh_inherited(production.meta, old_event, new_meta)
+            pipeline = getattr(production.pipeline, "name", production.pipeline)
+            _update_unstarted_analysis(
+                ledger,
+                production.meta,
+                pipeline,
+                old_event,
+                new_meta,
+                refresh=True,
+                derives=isinstance(production, GravitationalWaveTransient),
+            )
             continue
+        # The analysis keeps what it has, so a derived value is now to be stored
+        production._derived_maximum_frequency = None
         merged = update(deepcopy(old_event), production.meta)
         production.meta.clear()
         production.meta.update(merged)
@@ -249,9 +303,28 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
 
                     status = str(prod_data.get("status", "")).lower()
                     if update_unstarted and status in UNSTARTED_STATES:
-                        merged = prod_data
+                        # Only what the analysis sets is stored, so there
+                        # is nothing inherited to refresh
+                        merged = deepcopy(prod_data)
+                        new_event = deepcopy(event_obj.meta)
+                        new_event.pop("ledger", None)
+                        _update_unstarted_analysis(
+                            ledger,
+                            merged,
+                            merged.get("pipeline"),
+                            old_event,
+                            new_event,
+                            refresh=False,
+                            derives=_derives_settings(merged),
+                        )
                     else:
-                        merged = update(prod_data, old_event, inplace=False)
+                        # The analysis's own settings take precedence
+                        merged = update(deepcopy(old_event), deepcopy(prod_data))
+                        if _derives_settings(prod_data):
+                            inherited = _inherited_settings(
+                                ledger, prod_data.get("pipeline"), old_event
+                            )
+                            freeze_derived_maximum_frequency(merged, inherited)
 
                     if prod_name:
                         analyses.append({prod_name: merged})
