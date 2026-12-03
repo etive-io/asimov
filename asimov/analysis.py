@@ -1399,7 +1399,7 @@ class SimpleAnalysis(Analysis):
         needs_value = self.meta.pop("needs", None)
         self._needs = cast(List[Any], needs_value) if needs_value is not None else []
 
-        self.comment = kwargs.get("comment", None)
+        self.comment = comment
 
     def _previous_assets(self):
         assets = {}
@@ -1511,10 +1511,7 @@ class SubjectAnalysis(Analysis):
         from asimov.pipelines import known_pipelines
         self.pipeline = known_pipelines[pipeline.lower()](self)
 
-        if "comment" in kwargs:
-            self.comment = kwargs["comment"]
-        else:
-            self.comment = None
+        self.comment = comment
 
     def resolve_analyses(self):
         """
