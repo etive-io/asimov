@@ -2,21 +2,29 @@
 A review note without a verdict can be added and then shown.
 """
 
+import os
+import subprocess
+import sys
 import unittest
 
-from click.testing import CliRunner
-
-from asimov.cli import review
-from asimov.project import Project
 from tests.test_reapply_analysis import SUBJECT, ReapplyTestCase, analysis_blueprint
 
 
 class ReviewWithoutVerdict(ReapplyTestCase):
     def run_review(self, *args):
-        with Project.load(self.test_dir):
-            result = CliRunner().invoke(review.review, list(args))
-        self.assertEqual(result.exit_code, 0, f"{result.output}\n{result.exception!r}")
-        return result.output
+        # The command binds the ledger of the directory it is started in, so
+        # run it as a process in the project.
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = os.pathsep.join(
+            [self.cwd] + [p for p in sys.path if p]
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", "from asimov.olivaw import olivaw; olivaw()",
+             "review", *args],
+            cwd=self.test_dir, env=environment, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout
 
     def test_status_of_analyses_with_only_a_note(self):
         self.apply(analysis_blueprint("first"))
