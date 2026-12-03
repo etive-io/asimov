@@ -48,6 +48,21 @@ Bug Fixes
 **Analyses of an Event on a YAML Ledger**
   ``YAMLLedger.get_productions(event)`` failed with an ``AttributeError``.
 
+**Migrating Ledgers Which Have Been Updated**
+  ``asimov migrate-ledger --to sqlite`` failed on any YAML ledger in which an event had been
+  updated with ``apply --update``, because the date of the change couldn't be stored.
+
+**Analysis Comments Are Kept**
+  A ``comment:`` given on an analysis was dropped.
+
+**Reviews Without a Verdict**
+  ``asimov review status`` crashed on an analysis with a review note but no verdict. It now
+  shows the notes, and ``review add`` confirms that a note was added.
+
+**Applying Outside a Project**
+  ``asimov apply`` in a directory which isn't a project failed with an ``AttributeError``
+  after creating directories there. It now says what is wrong and writes nothing.
+
 **Dry Runs Leave Event Repositories Alone**
   ``asimov manage build --dryrun`` created, checked out and pulled the repository of every event
   with an analysis whose configuration had not been built yet. A dry run now never touches the
@@ -80,7 +95,11 @@ GitHub Pull Requests
   `github#254 <https://github.com/etive-io/asimov/pull/254>`_,
   `github#255 <https://github.com/etive-io/asimov/pull/255>`_,
   `github#256 <https://github.com/etive-io/asimov/pull/256>`_,
-  `github#320 <https://github.com/etive-io/asimov/pull/320>`_ and
+  `github#320 <https://github.com/etive-io/asimov/pull/320>`_,
+  `github#364 <https://github.com/etive-io/asimov/pull/364>`_,
+  `github#365 <https://github.com/etive-io/asimov/pull/365>`_,
+  `github#366 <https://github.com/etive-io/asimov/pull/366>`_,
+  `github#367 <https://github.com/etive-io/asimov/pull/367>`_ and
   `github#332 <https://github.com/etive-io/asimov/pull/332>`_
 
 0.8.2

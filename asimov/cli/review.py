@@ -103,11 +103,11 @@ def add(event, production, status, message, other_subjects=None, pipeline=None):
         if hasattr(event_obj, "issue_object"):
             analysis.event.update_data()
         current_ledger.update_event(event_obj)
-        if status is not None:
-            click.echo(
-                click.style("●", fg="green")
-                + f" {event_obj.name}/{analysis.name} {status.lower()}"
-            )
+        outcome = status.lower() if status is not None else "note added"
+        click.echo(
+            click.style("●", fg="green")
+            + f" {event_obj.name}/{analysis.name} {outcome}"
+        )
 
     if not found:
         matches = _find_project_analyses(production, [event], pipeline)
@@ -196,7 +196,12 @@ def status(event, production):
         for production in productions:
             click.secho(f"\t{production.name}", bold=True)
             if production.review:
-                click.echo(f"\t\t {production.review.status.lower()}")
+                verdict = production.review.status
+                click.echo(f"\t\t {verdict.lower() if verdict else 'no verdict'}")
+                for note in production.review:
+                    if note.message:
+                        state = f"[{note.status.lower()}] " if note.status else ""
+                        click.echo(f"\t\t - {state}{note.message}")
             else:
                 click.secho("\t\tNo review information exists for this production.")
 

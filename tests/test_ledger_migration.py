@@ -2,6 +2,7 @@
 Tests for converting ledgers between the YAML and SQL backends.
 """
 
+import datetime
 import os
 import shutil
 import tempfile
@@ -250,6 +251,31 @@ class TestMigrateLedgerCommand(MigrationTestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         with open(".asimov/back.yml") as f:
             self.assertEqual(len(yaml.safe_load(f)["events"]), 2)
+
+
+class DateMigrationTests(MigrationTestCase):
+    """A YAML ledger can hold timestamps, which JSON can't."""
+
+    def test_timestamps_become_strings(self):
+        ledger = dict(LEDGER)
+        ledger["history"] = {
+            "GW150914": {
+                "version-1": {"date changed": datetime.datetime(2026, 12, 3, 8, 38, 56)}
+            }
+        }
+        ledger["events"] = [dict(LEDGER["events"][0], date=datetime.date(2015, 9, 14))]
+        with open(self.yaml_path, "w") as f:
+            yaml.dump(ledger, f)
+
+        report = migrate_ledger("yamlfile", self.yaml_path, "sqlite", self.db_path)
+
+        self.assertTrue(report.verified)
+        written = read_sql_ledger(self.db_path)
+        self.assertEqual(
+            written.config["history"]["GW150914"]["version-1"]["date changed"],
+            "2026-12-03T08:38:56",
+        )
+        self.assertEqual(written.events[0]["date"], "2015-09-14")
 
 
 if __name__ == "__main__":
