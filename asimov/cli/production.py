@@ -17,6 +17,22 @@ def production():
     pass
 
 
+@production.command(
+    context_settings={"ignore_unknown_options": True},
+    help="Removed: add analyses with `asimov apply`.",
+)
+@click.argument("arguments", nargs=-1, type=click.UNPROCESSED)
+def create(arguments):
+    """
+    Say how to add an analysis. The command which was here could not.
+    """
+    raise click.ClickException(
+        "`asimov production create` never worked and has been removed. "
+        "Describe the analysis in a blueprint and add it with "
+        "`asimov apply -f analysis.yaml -e EVENT`."
+    )
+
+
 @click.option(
     "--status",
     "-s",
