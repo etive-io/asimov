@@ -699,6 +699,12 @@ def apply_via_plugin(event, hookname, **kwargs):
 def apply(file, event, plugin, update, update_unstarted, name, iterate):
     from asimov import setup_file_logging
     current_ledger = get_ledger()
+    if current_ledger is None:
+        # Stop before anything is written to a directory which isn't a project.
+        raise click.ClickException(
+            f"There is no asimov project in {os.getcwd()}. "
+            "Run `asimov init` there, or run this from the project directory."
+        )
     setup_file_logging()
     if plugin:
         apply_via_plugin(event, hookname=plugin)
