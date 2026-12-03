@@ -4,8 +4,15 @@
 This is a bug-fix release for the v0.8 series. Apart from the monitor fixes, which were found
 on this branch, the changes are backported from the main development line.
 
+The most important fixes stop changes to a YAML ledger being lost, keep CBCFlow write-back
+working when some analyses haven't been built, and restore the old amplitude order setting,
+which changes the configurations built from now on. Please also read the known issue below.
+
 Bug Fixes
 ---------
+
+Ledgers
+^^^^^^^
 
 **No Lost Writes on a YAML Ledger**
   A process which saved a YAML ledger after another had written it discarded the other's
@@ -14,6 +21,35 @@ Bug Fixes
   the saving process's value is kept and the setting is reported; something either removed
   stays removed; and if both added a subject or analysis with the same name, the second save
   is refused. The database ledger, the default, was not affected.
+
+**Updating a YAML Ledger Keeps Analysis Settings**
+  ``apply --update`` on a YAML ledger let the old event settings overwrite settings made on
+  an analysis, including a finished one. The analysis's settings now take precedence, as
+  they already did on the database ledger.
+
+**Analyses Whose Pipeline Can't Be Loaded**
+  A database ledger left such an analysis out with only a warning in the log. It is now
+  reported on the terminal, its name can't be reused, and while a subject has one, its other
+  analyses with an unresolved need are held back.
+
+**Analyses of an Event on a YAML Ledger**
+  ``YAMLLedger.get_productions(event)`` failed with an ``AttributeError``.
+
+**Migrating Ledgers Which Have Been Updated**
+  ``asimov migrate-ledger --to sqlite`` failed on any YAML ledger in which an event had been
+  updated with ``apply --update``, because the date of the change couldn't be stored.
+
+**Analysis Comments Are Kept**
+  A ``comment:`` given on an analysis was dropped.
+
+Settings and Event Repositories
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**The Old Amplitude Order Setting Is Honoured**
+  asimov 0.5 used ``priors: amplitude order`` when ``waveform: pn amplitude order`` wasn't set.
+  That fallback was lost in 0.6, so the pipeline was given its default amplitude order. The old
+  setting is used again, with a deprecation warning. Projects which set it will get that
+  amplitude order in configurations built from now on.
 
 **Unstarted Analyses Follow Derived Settings**
   An analysis which doesn't set a maximum frequency is given one worked out from the sample
@@ -26,16 +62,23 @@ Bug Fixes
   by earlier versions. A value set on an analysis which is exactly what would be derived is
   indistinguishable from a derived one, and is treated as one.
 
-**Updating a YAML Ledger Keeps Analysis Settings**
-  ``apply --update`` on a YAML ledger let the old event settings overwrite settings made on
-  an analysis, including a finished one. The analysis's settings now take precedence, as
-  they already did on the database ledger.
+**Repository Paths Survive a Change of Directory**
+  Since 0.8.0 event repositories are opened when first used, and their relative paths were
+  resolved against whatever the current directory was at that moment. A pipeline which used
+  its repository after changing directory, as BayesWave does while building, was pointed at
+  the wrong place. Paths are now fixed when the repository is made.
 
-**The Old Amplitude Order Setting Is Honoured**
-  asimov 0.5 used ``priors: amplitude order`` when ``waveform: pn amplitude order`` wasn't set.
-  That fallback was lost in 0.6, so the pipeline was given its default amplitude order. The old
-  setting is used again, with a deprecation warning. Projects which set it will get that
-  amplitude order in configurations built from now on.
+**Dry Runs Leave Event Repositories Alone**
+  ``asimov manage build --dryrun`` created, checked out and pulled the repository of every event
+  with an analysis whose configuration had not been built yet. A dry run now never touches the
+  repository. Asimov also no longer tries to pull a repository which has no remote.
+
+Monitoring and CBCFlow
+^^^^^^^^^^^^^^^^^^^^^^
+
+**CBCFlow Write-Back With Unbuilt Analyses**
+  One bilby, BayesWave or RIFT analysis which hadn't been built stopped write-back to CBCFlow
+  for every event. A failing hook is now also reported on the terminal.
 
 **The Monitor Job Uses the Project's Accounting Tag**
   ``asimov start`` took the accounting tag for the monitor's cron job from
@@ -47,25 +90,8 @@ Bug Fixes
   before. When no schedd accepts a job the refusal is now reported, instead of being hidden
   behind an ``UnboundLocalError``.
 
-**Repository Paths Survive a Change of Directory**
-  Since 0.8.0 event repositories are opened when first used, and their relative paths were
-  resolved against whatever the current directory was at that moment. A pipeline which used
-  its repository after changing directory, as BayesWave does while building, was pointed at
-  the wrong place. Paths are now fixed when the repository is made.
-
-**Analyses of an Event on a YAML Ledger**
-  ``YAMLLedger.get_productions(event)`` failed with an ``AttributeError``.
-
-**Migrating Ledgers Which Have Been Updated**
-  ``asimov migrate-ledger --to sqlite`` failed on any YAML ledger in which an event had been
-  updated with ``apply --update``, because the date of the change couldn't be stored.
-
-**Analysis Comments Are Kept**
-  A ``comment:`` given on an analysis was dropped.
-
-**Reviews Without a Verdict**
-  ``asimov review status`` crashed on an analysis with a review note but no verdict. It now
-  shows the notes, and ``review add`` confirms that a note was added.
+Command Line
+^^^^^^^^^^^^
 
 **Applying Outside a Project**
   ``asimov apply`` in a directory which isn't a project failed with an ``AttributeError``
@@ -76,22 +102,25 @@ Bug Fixes
   traceback. Naming a subject which doesn't exist on a database ledger gives a short error.
   Exit statuses are unchanged.
 
-**CBCFlow Write-Back With Unbuilt Analyses**
-  One bilby, BayesWave or RIFT analysis which hadn't been built stopped write-back to CBCFlow
-  for every event. A failing hook is now also reported on the terminal.
-
-**Analyses Whose Pipeline Can't Be Loaded**
-  A database ledger left such an analysis out with only a warning in the log. It is now
-  reported on the terminal, its name can't be reused, and while a subject has one, its other
-  analyses with an unresolved need are held back.
+**Reviews Without a Verdict**
+  ``asimov review status`` crashed on an analysis with a review note but no verdict. It now
+  shows the notes, and ``review add`` confirms that a note was added.
 
 **asimov production create**
   This command could not add an analysis. It now says to use ``asimov apply``.
 
-**Dry Runs Leave Event Repositories Alone**
-  ``asimov manage build --dryrun`` created, checked out and pulled the repository of every event
-  with an analysis whose configuration had not been built yet. A dry run now never touches the
-  repository. Asimov also no longer tries to pull a repository which has no remote.
+Known Issues
+------------
+
+**Changing Defaults Affects Existing Analyses**
+  On a database ledger, the default, changing a project or pipeline default also changes the
+  settings reported for analyses which already exist, including finished ones. On a YAML ledger
+  this happens with pipeline defaults. Their run directories and configuration files are not
+  rewritten, but rebuilding an analysis would use the new values. Keep a note of the defaults in
+  force before changing them
+  (`github#341 <https://github.com/etive-io/asimov/issues/341>`_). A YAML ledger also copies
+  project defaults into an event when an analysis is added, so later changes to them don't reach
+  that event (`github#327 <https://github.com/etive-io/asimov/issues/327>`_).
 
 Performance
 -----------
@@ -113,16 +142,17 @@ and job output for review.
 GitHub Pull Requests
 --------------------
 
-+ Backported from the main development line:
-  `github#375 <https://github.com/etive-io/asimov/pull/375>`_
 + `github#326 <https://github.com/etive-io/asimov/pull/326>`_: Fix the LDG-parity workflow's monitor steps, and the monitor accounting bug they then found
-+ Backported from the main development line:
++ Changes from the main development line:
   `github#251 <https://github.com/etive-io/asimov/pull/251>`_,
   `github#252 <https://github.com/etive-io/asimov/pull/252>`_,
   `github#254 <https://github.com/etive-io/asimov/pull/254>`_,
   `github#255 <https://github.com/etive-io/asimov/pull/255>`_,
   `github#256 <https://github.com/etive-io/asimov/pull/256>`_,
   `github#320 <https://github.com/etive-io/asimov/pull/320>`_,
+  `github#332 <https://github.com/etive-io/asimov/pull/332>`_,
+  `github#358 <https://github.com/etive-io/asimov/pull/358>`_,
+  `github#362 <https://github.com/etive-io/asimov/pull/362>`_,
   `github#364 <https://github.com/etive-io/asimov/pull/364>`_,
   `github#365 <https://github.com/etive-io/asimov/pull/365>`_,
   `github#366 <https://github.com/etive-io/asimov/pull/366>`_,
@@ -130,8 +160,18 @@ GitHub Pull Requests
   `github#370 <https://github.com/etive-io/asimov/pull/370>`_,
   `github#371 <https://github.com/etive-io/asimov/pull/371>`_,
   `github#373 <https://github.com/etive-io/asimov/pull/373>`_,
-  `github#374 <https://github.com/etive-io/asimov/pull/374>`_ and
-  `github#332 <https://github.com/etive-io/asimov/pull/332>`_
+  `github#374 <https://github.com/etive-io/asimov/pull/374>`_,
+  `github#375 <https://github.com/etive-io/asimov/pull/375>`_ and
+  `github#378 <https://github.com/etive-io/asimov/pull/378>`_
++ Their backports to this branch:
+  `github#357 <https://github.com/etive-io/asimov/pull/357>`_,
+  `github#359 <https://github.com/etive-io/asimov/pull/359>`_,
+  `github#363 <https://github.com/etive-io/asimov/pull/363>`_,
+  `github#368 <https://github.com/etive-io/asimov/pull/368>`_,
+  `github#372 <https://github.com/etive-io/asimov/pull/372>`_,
+  `github#376 <https://github.com/etive-io/asimov/pull/376>`_,
+  `github#377 <https://github.com/etive-io/asimov/pull/377>`_ and
+  `github#379 <https://github.com/etive-io/asimov/pull/379>`_
 
 0.8.2
 =====
