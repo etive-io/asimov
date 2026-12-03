@@ -9,6 +9,7 @@ the migration is reported as successful.
 """
 
 import copy
+import datetime
 import os
 import shutil
 import tempfile
@@ -109,8 +110,27 @@ def _flatten_production(production, event_name=None):
     return production
 
 
+def _dates_to_strings(value):
+    """
+    Replace dates and times with ISO 8601 strings, throughout ``value``.
+
+    YAML has a timestamp type, so a YAML ledger can hold ``datetime`` objects
+    (older versions of ``apply --update`` wrote them into ``history``), which
+    the JSON columns of a SQL ledger can't store.
+    """
+    if isinstance(value, dict):
+        return {key: _dates_to_strings(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_dates_to_strings(item) for item in value]
+    if isinstance(value, datetime.date):  # includes datetime
+        return value.isoformat()
+    return value
+
+
 def _contents_from_yaml_data(data, events):
     """Build ``LedgerContents`` from YAML-style event and ledger dictionaries."""
+    data = _dates_to_strings(data)
+    events = _dates_to_strings(list(events))
     config = copy.deepcopy(data)
     config.pop("events", None)
     analyses = config.pop("project analyses", None) or []

@@ -337,7 +337,7 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                 history = ledger.data["history"].get(event_obj.name, {})
                 version = f"version-{len(history)+1}"
                 history[version] = old_event
-                history[version]["date changed"] = datetime.now()
+                history[version]["date changed"] = datetime.now().isoformat()
 
                 ledger.data["history"][event_obj.name] = history
                 update(ledger.events[event_obj.name], event_obj.meta)
