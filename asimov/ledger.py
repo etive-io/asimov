@@ -52,6 +52,14 @@ def _in_own_context(method):
     return wrapper
 
 
+class SubjectNotFoundError(ValueError):
+    """The ledger has no subject with the name asked for."""
+
+    def __init__(self, name):
+        self.name = name
+        super().__init__(f"Event '{name}' not found in ledger")
+
+
 class Ledger:
     #: The ``ProjectContext`` this ledger belongs to, if it was opened by one.
     _context = None
@@ -1136,7 +1144,7 @@ class DatabaseLedger(Ledger):
         if subject:
             event_dicts = self.db.query("event", "name", subject)
             if not event_dicts:
-                raise ValueError(f"Event '{subject}' not found in ledger")
+                raise SubjectNotFoundError(subject)
             return [self._event_from_dict(event_dicts[0])]
         else:
             return self.events

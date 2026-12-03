@@ -30,7 +30,7 @@ from asimov.analysis import (
     restore_derived_settings,
 )
 from asimov.analysis_types import AnalysisTypeError, analysis_class_for
-from asimov.ledger import Ledger
+from asimov.ledger import Ledger, SubjectNotFoundError
 from asimov.utils import update
 from asimov import features, subject_types
 from asimov.needs_check import check_needs
@@ -142,6 +142,22 @@ def _requested_by():
     someone else, since this is what accounting and review rules rely on.
     """
     return current_principal().to_dict()
+
+
+ALREADY_EXISTS_ADVICE = (
+    "Analyses can't be changed. To add a corrected one, give it a new name, "
+    "or use --iterate."
+)
+
+
+def _log_refusal(error):
+    """
+    Record why a document was refused.
+
+    Being refused is expected, and has already been said in words, so the
+    traceback goes to the log file rather than to the terminal.
+    """
+    logger.info("A document could not be applied: %s", error, exc_info=error)
 
 
 def get_ledger():
@@ -905,7 +921,7 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                         click.style("●", fg="red")
                         + f" Could not apply a production, couldn't find the event {event_s}"
                     )
-                    logger.exception(e)
+                    _log_refusal(e)
                     continue
                 expanded_doc[REQUESTED_BY] = _requested_by()
                 production = asimov.event.Production.from_dict(
@@ -944,7 +960,8 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                         + f" Could not apply {production.name} to {event_obj.name} as "
                         + "an analysis already exists with this name"
                     )
-                    logger.exception(e)
+                    _say(f"  {ALREADY_EXISTS_ADVICE}")
+                    _log_refusal(e)
 
         elif document["kind"].lower() == "postprocessing":
             # Handle a project analysis
@@ -962,7 +979,7 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                         click.style("●", fg="red")
                         + f" Could not apply postprocessing, couldn't find the event {event}"
                     )
-                    logger.exception(e)
+                    _log_refusal(e)
             else:
                 level = ledger
             try:
@@ -1001,7 +1018,7 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                     + f" Could not apply {document['name']} to project as "
                     + "a post-process already exists with this name"
                 )
-                logger.exception(e)
+                _log_refusal(e)
 
         elif document["kind"].lower() == "projectanalysis":
             # Handle a project analysis
@@ -1029,7 +1046,8 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                         + f" Could not apply {analysis.name} to project as "
                         + "an analysis already exists with this name"
                     )
-                logger.exception(e)
+                    _say(f"  {ALREADY_EXISTS_ADVICE}")
+                _log_refusal(e)
 
         elif document["kind"].lower() == "analysisbundle":
             # Handle analysis bundle - a collection of analysis references
@@ -1052,7 +1070,7 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                     click.style("●", fg="red")
                     + f" Could not apply bundle '{bundle_name}', couldn't find the event {event}"
                 )
-                logger.exception(e)
+                _log_refusal(e)
                 continue
 
             _say(
@@ -1284,16 +1302,23 @@ def apply(file, event, plugin, update, update_unstarted, name, iterate, dry_run,
     if plugin:
         apply_via_plugin(event, hookname=plugin)
     elif file:
-        plan = apply_page(
-            file,
-            event,
-            ledger=current_ledger,
-            update_page=update,
-            name=name,
-            iterate=iterate,
-            update_unstarted=update_unstarted,
-            dry_run=dry_run,
-        )
+        try:
+            plan = apply_page(
+                file,
+                event,
+                ledger=current_ledger,
+                update_page=update,
+                name=name,
+                iterate=iterate,
+                update_unstarted=update_unstarted,
+                dry_run=dry_run,
+            )
+        except SubjectNotFoundError as error:
+            _log_refusal(error)
+            raise click.ClickException(
+                f"There is no subject called {error.name} in this project. "
+                "Apply the blueprint which describes it first."
+            )
         if dry_run:
             if output_format == "json":
                 click.echo(json.dumps(plan.to_dict(), indent=2, default=str))
