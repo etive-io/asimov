@@ -33,6 +33,15 @@ Bug Fixes
   before. When no schedd accepts a job the refusal is now reported, instead of being hidden
   behind an ``UnboundLocalError``.
 
+**Repository Paths Survive a Change of Directory**
+  Since 0.8.0 event repositories are opened when first used, and their relative paths were
+  resolved against whatever the current directory was at that moment. A pipeline which used
+  its repository after changing directory, as BayesWave does while building, was pointed at
+  the wrong place. Paths are now fixed when the repository is made.
+
+**Analyses of an Event on a YAML Ledger**
+  ``YAMLLedger.get_productions(event)`` failed with an ``AttributeError``.
+
 **Dry Runs Leave Event Repositories Alone**
   ``asimov manage build --dryrun`` created, checked out and pulled the repository of every event
   with an analysis whose configuration had not been built yet. A dry run now never touches the
@@ -64,7 +73,8 @@ GitHub Pull Requests
   `github#252 <https://github.com/etive-io/asimov/pull/252>`_,
   `github#254 <https://github.com/etive-io/asimov/pull/254>`_,
   `github#255 <https://github.com/etive-io/asimov/pull/255>`_,
-  `github#256 <https://github.com/etive-io/asimov/pull/256>`_ and
+  `github#256 <https://github.com/etive-io/asimov/pull/256>`_,
+  `github#320 <https://github.com/etive-io/asimov/pull/320>`_ and
   `github#332 <https://github.com/etive-io/asimov/pull/332>`_
 
 0.8.2
