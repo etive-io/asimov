@@ -1,4 +1,5 @@
 import contextlib
+import contextvars
 import glob
 import os
 import pathlib
@@ -10,6 +11,26 @@ import git
 from asimov import config, logger
 from asimov.context import resolve_path
 from asimov.preview import is_dry_run
+
+
+_existing_files_only = contextvars.ContextVar("asimov_existing_files_only", default=False)
+
+
+@contextlib.contextmanager
+def existing_files_only():
+    """
+    Make :meth:`EventRepo.find_prods` answer only with files which exist.
+
+    It normally gives the path a configuration file *will* have, which is what
+    is needed in order to write it. Code which reads whatever it is given,
+    such as the CBCFlow write-back hook, expects no answer for an analysis
+    which hasn't been built.
+    """
+    token = _existing_files_only.set(True)
+    try:
+        yield
+    finally:
+        _existing_files_only.reset(token)
 
 
 class AsimovFileNotFound(FileNotFoundError):
@@ -432,6 +453,9 @@ class EventRepo:
         else:
             category = "project_analyses"
             path = f"{os.path.join(self.path)}/{name}.ini"
+
+        if _existing_files_only.get() and not os.path.exists(path):
+            return []
 
         return [path]
 

@@ -43,6 +43,7 @@ except ImportError:
 import git
 
 from asimov.testing import AsimovTestCase
+from asimov.git import existing_files_only
 from asimov.cli.application import apply_page, apply_via_plugin
 from asimov.ledger import YAMLLedger
 from asimov.pipelines.testing.simple import SimpleTestPipeline
@@ -448,6 +449,19 @@ class TestCBCFlowCollector(AsimovTestCase):
         return data.get("ParameterEstimation", {}).get("Results", [])
 
     # --- individual tests ---------------------------------------------------
+
+    def test_an_unbuilt_analysis_does_not_stop_the_write_back(self):
+        """Without a configuration file the analysis is still reported (#329)."""
+        with patch.object(
+            cbcflow.core.database.LocalLibraryDatabase, "git_push_to_remote"
+        ), patch.object(
+            cbcflow.core.database.LocalLibraryDatabase, "git_pull_from_remote"
+        ), existing_files_only():
+            Collector(self.ledger).run()
+
+        result = {entry["UID"]: entry for entry in self._read_pe_results()}["Prod0"]
+        self.assertEqual(result["RunStatus"], "running")
+        self.assertNotIn("ConfigFile", result)
 
     @patch("asimov.git.EventRepo.find_prods", return_value=[])
     @patch("cbcflow.core.database.LocalLibraryDatabase.git_push_to_remote")
