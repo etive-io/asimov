@@ -23,6 +23,12 @@ Bug Fixes
   an analysis, including a finished one. The analysis's settings now take precedence, as
   they already did on the database ledger.
 
+**The Old Amplitude Order Setting Is Honoured**
+  asimov 0.5 used ``priors: amplitude order`` when ``waveform: pn amplitude order`` wasn't set.
+  That fallback was lost in 0.6, so the pipeline was given its default amplitude order. The old
+  setting is used again, with a deprecation warning. Projects which set it will get that
+  amplitude order in configurations built from now on.
+
 **The Monitor Job Uses the Project's Accounting Tag**
   ``asimov start`` took the accounting tag for the monitor's cron job from
   ``[asimov start] accounting`` before the project's ``condor/accounting``. The packaged
