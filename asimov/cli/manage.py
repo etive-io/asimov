@@ -72,11 +72,16 @@ def report_unresolved_needs(analysis, logger):
         return False
     if not unresolved:
         return False
-    hold = analysis.strict_needs
+    # An analysis which couldn't be loaded may be the one which is needed.
+    missing = sorted(getattr(getattr(analysis, "event", None), "unloaded", {}))
+    strict = analysis.strict_needs
+    hold = strict or bool(missing)
     for problem in unresolved:
         message = f"{analysis.name} has an unresolved need: {problem}"
-        if hold:
+        if strict:
             message += " (strict needs: not ready)"
+        elif missing:
+            message += f" (not ready: {', '.join(missing)} couldn't be loaded)"
         click.echo(click.style("●", fg="yellow") + f" {message}")
         logger.warning(message)
     return hold

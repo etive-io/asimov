@@ -62,6 +62,27 @@ Please fix the error and then remove the `yaml-error` label from this issue.
         return text
 
 
+_reported_unloaded = set()
+
+
+def report_unloaded(log, subject, name, error):
+    """
+    Say that an analysis in the ledger couldn't be loaded.
+
+    The analysis is left out of everything asimov does, so the first report of
+    each in a process is an error, which is shown on the terminal.
+    """
+    key = (os.getcwd(), subject, name)
+    report = log.warning if key in _reported_unloaded else log.error
+    _reported_unloaded.add(key)
+    report(
+        "Skipped loading production %r for event %r: %r. "
+        "It is still in the ledger, but won't be monitored, built or submitted "
+        "until this is fixed.",
+        name, subject, error,
+    )
+
+
 class Event:
     """
     A specific gravitational wave event or trigger.
@@ -135,6 +156,9 @@ class Event:
         self.meta.pop('ledger', None)
 
         self.productions = []
+        # Analyses which are in the database but couldn't be built, by name.
+        # (A YAML ledger fails to load instead.)
+        self.unloaded = {}
         self.graph = nx.DiGraph()
 
         if "productions" in kwargs:
@@ -265,6 +289,12 @@ class Event:
         if production.name in [production_o.name for production_o in self.productions]:
             raise ValueError(
                 f"A production with this name already exists for {self.name}. New productions must have unique names."
+            )
+
+        if production.name in self.unloaded:
+            raise ValueError(
+                f"A production with this name already exists for {self.name}, "
+                "although it couldn't be loaded."
             )
 
         self.productions.append(production)
