@@ -245,8 +245,8 @@ If you try to apply it, asimov refuses, because the analysis already exists:
 .. code-block:: text
 
    ● Could not apply fit-constant to spring-2 as an analysis already exists with this name
+     Analyses can't be changed. To add a corrected one, give it a new name, or use --iterate.
 
-You'll also see a Python error message after that line; the line itself is what matters.
 The ``--update`` option doesn't change this: it updates subjects and project settings, but **never an existing analysis**.
 
 Add the correction as a new analysis.
