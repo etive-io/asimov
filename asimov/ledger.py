@@ -12,11 +12,14 @@ from functools import reduce
 
 import asimov
 import asimov.database
-from asimov import config
+from asimov import ledger_merge
+from asimov import config, logger as _asimov_logger
 from asimov.analysis import ProjectAnalysis, SubjectAnalysis
 from asimov.event import Event, Production, Subject, report_unloaded
 from asimov.utils import update, diff_dict, set_directory
 from filelock import FileLock
+
+logger = _asimov_logger.getChild("ledger")
 
 
 class SubjectNotFoundError(ValueError):
@@ -116,13 +119,10 @@ class YAMLLedger(Ledger):
         self.location = os.path.abspath(location)
         lock_timeout = int(os.getenv("ASIMOV_LEDGER_FILELOCK_TIMEOUT", "60"))
         self.lock = FileLock(f"{self.location}.lock", timeout=lock_timeout)
-        with open(location, "r") as ledger_file:
-            self.data = yaml.safe_load(ledger_file)
-
-        self.data["events"] = [
-            update(self.get_defaults(), event, inplace=False)
-            for event in self.data["events"]
-        ]
+        with open(self.location, "r") as ledger_file:
+            text = ledger_file.read()
+        self.data = self._parse(text, with_defaults=True)
+        self._remember(on_disk=text, own=text, own_has_defaults=True)
 
         self.events = {ev["name"]: ev for ev in self.data["events"]}
         self._events_cache = None
@@ -130,6 +130,49 @@ class YAMLLedger(Ledger):
         self._batch_depth = 0
         self._batch_dirty = False
         self.data.pop("events")
+
+    def _parse(self, text, with_defaults):
+        """
+        The contents of a ledger file, by default with the project's defaults
+        merged into each event, which is how a ledger holds what it has read.
+        """
+        data = yaml.safe_load(text)
+        if with_defaults:
+            data["events"] = [
+                update(self._defaults_from(data), event, inplace=False)
+                for event in data["events"]
+            ]
+        return data
+
+    def _remember(self, on_disk, own, own_has_defaults, merged=False):
+        """
+        Note what the file holds, and what this ledger held when last it was
+        read or written. :meth:`save` compares against both.
+        """
+        self._on_disk = on_disk
+        self._own = (own, own_has_defaults)
+        # Once the file has something which this ledger doesn't, every write
+        # has to be combined with it.
+        self._behind_file = merged
+
+    def _combine(self, on_disk, own):
+        """
+        The text to write when the file is not simply what this ledger holds:
+        what this ledger has changed, applied to what the file holds.
+        """
+        merged, conflicts = ledger_merge.merge(
+            base=self._parse(*self._own),
+            mine=yaml.safe_load(own),
+            theirs=self._parse(on_disk, with_defaults=True),
+        )
+        if conflicts:
+            logger.error(
+                "The ledger was changed by another process at the same time as "
+                "by this one. Please check these, where this process's values "
+                "were kept, except that anything removed stays removed: %s",
+                ", ".join(conflicts),
+            )
+        return yaml.dump(merged, default_flow_style=False)
 
     def __getstate__(self):
         """
@@ -236,14 +279,20 @@ class YAMLLedger(Ledger):
             return
         with self.lock:  # Acquire exclusive lock for thread-safe saving
             self.data["events"] = list(self.events.values())
+            own = yaml.dump(self.data, default_flow_style=False)
             with set_directory(config.get("project", "root")):
+                with open(self.location, "r") as ledger_file:
+                    on_disk = ledger_file.read()
+                merged = self._behind_file or on_disk != self._on_disk
+                output = self._combine(on_disk, own) if merged else own
                 # First produce a backup of the ledger
                 shutil.copy(self.location, self.location + ".bak")
                 with open(self.location + "_tmp", "w") as ledger_file:
-                    ledger_file.write(yaml.dump(self.data, default_flow_style=False))
+                    ledger_file.write(output)
                     ledger_file.flush()
                     # os.fsync(ledger_file.fileno())
                 os.replace(self.location + "_tmp", self.location)
+            self._remember(output, own, own_has_defaults=False, merged=merged)
 
     def add_subject(self, subject):
         """Add a new subject to the ledger."""

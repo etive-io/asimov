@@ -7,6 +7,14 @@ on this branch, the changes are backported from the main development line.
 Bug Fixes
 ---------
 
+**No Lost Writes on a YAML Ledger**
+  A process which saved a YAML ledger after another had written it discarded the other's
+  changes, so anything applied while ``asimov monitor`` was running could be lost. Only what
+  the saving process has changed is now applied to the file. If both changed the same setting,
+  the saving process's value is kept and the setting is reported; something either removed
+  stays removed; and if both added a subject or analysis with the same name, the second save
+  is refused. The database ledger, the default, was not affected.
+
 **Unstarted Analyses Follow Derived Settings**
   An analysis which doesn't set a maximum frequency is given one worked out from the sample
   rate. This was stored in the ledger, and ``apply --update-unstarted`` then treated it as
@@ -105,6 +113,8 @@ and job output for review.
 GitHub Pull Requests
 --------------------
 
++ Backported from the main development line:
+  `github#375 <https://github.com/etive-io/asimov/pull/375>`_
 + `github#326 <https://github.com/etive-io/asimov/pull/326>`_: Fix the LDG-parity workflow's monitor steps, and the monitor accounting bug they then found
 + Backported from the main development line:
   `github#251 <https://github.com/etive-io/asimov/pull/251>`_,
