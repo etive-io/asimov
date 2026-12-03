@@ -19,6 +19,14 @@ from asimov.utils import update, diff_dict, set_directory
 from filelock import FileLock
 
 
+class SubjectNotFoundError(ValueError):
+    """The ledger has no subject with the name asked for."""
+
+    def __init__(self, name):
+        self.name = name
+        super().__init__(f"Event '{name}' not found in ledger")
+
+
 class Ledger:
     @contextlib.contextmanager
     def batch_saves(self):
@@ -703,7 +711,7 @@ class DatabaseLedger(Ledger):
         if subject:
             event_dicts = self.db.query("event", "name", subject)
             if not event_dicts:
-                raise ValueError(f"Event '{subject}' not found in ledger")
+                raise SubjectNotFoundError(subject)
             return [self._event_from_dict(event_dicts[0])]
         else:
             return self.events
