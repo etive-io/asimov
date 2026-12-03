@@ -14,9 +14,17 @@ import asimov
 import asimov.database
 from asimov import config
 from asimov.analysis import ProjectAnalysis, SubjectAnalysis
-from asimov.event import Event, Production, Subject
+from asimov.event import Event, Production, Subject, report_unloaded
 from asimov.utils import update, diff_dict, set_directory
 from filelock import FileLock
+
+
+class SubjectNotFoundError(ValueError):
+    """The ledger has no subject with the name asked for."""
+
+    def __init__(self, name):
+        self.name = name
+        super().__init__(f"Event '{name}' not found in ledger")
 
 
 class Ledger:
@@ -648,10 +656,12 @@ class DatabaseLedger(Ledger):
                 if production.name not in [p.name for p in event.productions]:
                     event.add_production(production)
             except Exception as e:
+                # Saving the subject leaves its row alone, so only the name is
+                # needed.
                 import logging as _logging
-                _logging.getLogger(__name__).warning(
-                    "Skipped loading production %r for event %r: %s",
-                    prod_dict.get("name"), event.name, e
+                event.unloaded[prod_dict.get("name")] = None
+                report_unloaded(
+                    _logging.getLogger(__name__), event.name, prod_dict.get("name"), e
                 )
             finally:
                 if ledger_backup is not None:
@@ -703,7 +713,7 @@ class DatabaseLedger(Ledger):
         if subject:
             event_dicts = self.db.query("event", "name", subject)
             if not event_dicts:
-                raise ValueError(f"Event '{subject}' not found in ledger")
+                raise SubjectNotFoundError(subject)
             return [self._event_from_dict(event_dicts[0])]
         else:
             return self.events

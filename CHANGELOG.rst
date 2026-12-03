@@ -63,6 +63,23 @@ Bug Fixes
   ``asimov apply`` in a directory which isn't a project failed with an ``AttributeError``
   after creating directories there. It now says what is wrong and writes nothing.
 
+**Refused Applies**
+  When ``asimov apply`` refuses a document it now says why, and what to do, without printing a
+  traceback. Naming a subject which doesn't exist on a database ledger gives a short error.
+  Exit statuses are unchanged.
+
+**CBCFlow Write-Back With Unbuilt Analyses**
+  One bilby, BayesWave or RIFT analysis which hadn't been built stopped write-back to CBCFlow
+  for every event. A failing hook is now also reported on the terminal.
+
+**Analyses Whose Pipeline Can't Be Loaded**
+  A database ledger left such an analysis out with only a warning in the log. It is now
+  reported on the terminal, its name can't be reused, and while a subject has one, its other
+  analyses with an unresolved need are held back.
+
+**asimov production create**
+  This command could not add an analysis. It now says to use ``asimov apply``.
+
 **Dry Runs Leave Event Repositories Alone**
   ``asimov manage build --dryrun`` created, checked out and pulled the repository of every event
   with an analysis whose configuration had not been built yet. A dry run now never touches the
@@ -99,7 +116,11 @@ GitHub Pull Requests
   `github#364 <https://github.com/etive-io/asimov/pull/364>`_,
   `github#365 <https://github.com/etive-io/asimov/pull/365>`_,
   `github#366 <https://github.com/etive-io/asimov/pull/366>`_,
-  `github#367 <https://github.com/etive-io/asimov/pull/367>`_ and
+  `github#367 <https://github.com/etive-io/asimov/pull/367>`_,
+  `github#370 <https://github.com/etive-io/asimov/pull/370>`_,
+  `github#371 <https://github.com/etive-io/asimov/pull/371>`_,
+  `github#373 <https://github.com/etive-io/asimov/pull/373>`_,
+  `github#374 <https://github.com/etive-io/asimov/pull/374>`_ and
   `github#332 <https://github.com/etive-io/asimov/pull/332>`_
 
 0.8.2
