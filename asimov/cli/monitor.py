@@ -10,6 +10,7 @@ from pathlib import Path
 
 from asimov import condor, config, logger, LOGGER_LEVEL
 from asimov import current_ledger as ledger
+from asimov.git import existing_files_only
 from asimov.cli import ACTIVE_STATES, manage, report
 from asimov.scheduler_utils import get_configured_scheduler, create_job_from_dict, get_job_list
 from asimov.monitor_helpers import monitor_analysis
@@ -446,7 +447,7 @@ def monitor(ctx, event, update, dry_run, chain):
                         try:
                             hook.load()(deepcopy(ledger)).run()
                         except Exception:
-                            pass
+                            logger.warning("The %s hook failed", hook.name, exc_info=True)
 
     # Once per pass, not once per project analysis: the report covers the
     # whole project and is by far the most expensive step here.
@@ -577,6 +578,14 @@ def monitor(ctx, event, update, dry_run, chain):
                 if hook.name == "cbcflow":
                     logger.info("Found cbcflow postmonitor hook, trying to run it")
                     try:
-                        hook.load()(deepcopy(ledger)).run()
-                    except Exception:
-                        logger.warning("Unable to run the cbcflow hook")
+                        # cbcflow reads every configuration file it is told of
+                        with existing_files_only():
+                            hook.load()(deepcopy(ledger)).run()
+                    except Exception as exc:
+                        logger.warning("Unable to run the cbcflow hook", exc_info=True)
+                        click.echo(
+                            click.style("●", fg="red")
+                            + f" Unable to run the cbcflow hook: {exc!r}. "
+                            + "Nothing may have been written back to CBCFlow; "
+                            + "see the log for details."
+                        )
