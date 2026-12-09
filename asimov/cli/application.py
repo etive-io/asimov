@@ -277,6 +277,41 @@ def _inherited_settings(ledger, pipeline, event_meta):
     return update(inherited, deepcopy(event_meta))
 
 
+def _freeze_replaced_settings(ledger, own, pipeline, old_event, new_event):
+    """
+    Store in ``own``, in place, the value which an analysis has been using for
+    every setting which the new event is about to change for it.
+
+    Freezing the old event settings is not enough: a setting which the old
+    event did not give is, for the analysis, either left to the pipeline's
+    default or not set at all, and the new event must not replace either. A
+    setting which was not set at all is stored as ``None``.
+    """
+    before = _inherited_settings(ledger, pipeline, old_event)
+    after = _inherited_settings(ledger, pipeline, update(deepcopy(old_event), new_event))
+
+    def freeze(own_part, before_part, after_part, new_part):
+        for key, value in new_part.items():
+            if isinstance(value, dict):
+                current = own_part.get(key)
+                if current is None:
+                    current = {}
+                elif not isinstance(current, dict):
+                    continue
+                freeze(
+                    current,
+                    before_part.get(key) if isinstance(before_part.get(key), dict) else {},
+                    after_part.get(key) if isinstance(after_part.get(key), dict) else {},
+                    value,
+                )
+                if current and key not in own_part:
+                    own_part[key] = current
+            elif key not in own_part and before_part.get(key) != after_part.get(key):
+                own_part[key] = deepcopy(before_part.get(key))
+
+    freeze(own, before, after, new_event)
+
+
 def _update_unstarted_analysis(
     ledger, analysis_meta, pipeline, old_event, new_event, refresh, derives
 ):
@@ -295,7 +330,11 @@ def _update_unstarted_analysis(
             analysis_meta, _inherited_settings(ledger, pipeline, old_event)
         )
     if refresh:
-        _refresh_inherited(analysis_meta, old_event, new_event)
+        # What it inherited includes the project and pipeline defaults, so
+        # a value taken from one of them is not mistaken for its own
+        _refresh_inherited(
+            analysis_meta, _inherited_settings(ledger, pipeline, old_event), new_event
+        )
     updated_event = update(deepcopy(old_event), deepcopy(new_event))
     restore_derived_settings(
         analysis_meta, _inherited_settings(ledger, pipeline, updated_event), removed
@@ -336,7 +375,9 @@ def _update_event_in_database_ledger(ledger, event_obj, update_unstarted=False):
             continue
         # The analysis keeps what it has, so a derived value is now to be stored
         production._derived_maximum_frequency = None
+        pipeline = getattr(production.pipeline, "name", production.pipeline)
         merged = update(deepcopy(old_event), production.meta)
+        _freeze_replaced_settings(ledger, merged, pipeline, old_event, new_meta)
         production.meta.clear()
         production.meta.update(merged)
 
@@ -804,6 +845,11 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                                 ledger, prod_data.get("pipeline"), old_event
                             )
                             freeze_derived_maximum_frequency(merged, inherited)
+                        new_event = deepcopy(event_obj.meta)
+                        new_event.pop("ledger", None)
+                        _freeze_replaced_settings(
+                            ledger, merged, prod_data.get("pipeline"), old_event, new_event
+                        )
 
                     if prod_name:
                         analyses.append({prod_name: merged})
