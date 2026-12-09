@@ -167,6 +167,10 @@ def _inherited_settings(ledger, pipeline, event_meta):
     return update(inherited, deepcopy(event_meta))
 
 
+#: Keys of an event which are not settings an analysis inherits.
+_EVENT_BOOKKEEPING = ("name", "productions", "working directory", "repository", "ledger")
+
+
 def _freeze_replaced_settings(ledger, own, pipeline, old_event, new_event):
     """
     Store in ``own``, in place, the value which an analysis has been using for
@@ -177,6 +181,8 @@ def _freeze_replaced_settings(ledger, own, pipeline, old_event, new_event):
     default or not set at all, and the new event must not replace either. A
     setting which was not set at all is stored as ``None``.
     """
+    # What identifies the event or says where it is kept is not a setting
+    new_event = {k: v for k, v in new_event.items() if k not in _EVENT_BOOKKEEPING}
     before = _inherited_settings(ledger, pipeline, old_event)
     after = _inherited_settings(ledger, pipeline, update(deepcopy(old_event), new_event))
 
