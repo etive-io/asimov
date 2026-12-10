@@ -64,6 +64,12 @@ class FrozenSettingsMixin:
     def test_finished_analysis_keeps_what_it_used_with_update(self):
         self._check_frozen(self._update("finished", flag="update_page"))
 
+    def test_finished_analysis_keeps_where_the_event_is_kept(self):
+        """The event's bookkeeping is not a setting, so it is not frozen as one."""
+        meta = self._update("finished")
+        self.assertIsNotNone(meta.get("working directory"))
+        self.assertNotIn("productions", meta)
+
     def test_unstarted_analysis_takes_new_settings(self):
         meta = self._update("ready")
         self.assertEqual(meta["rate"], 2000)
