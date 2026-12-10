@@ -25,7 +25,7 @@ from asimov.analysis import (
     restore_derived_settings,
 )
 from asimov.ledger import Ledger, SubjectNotFoundError
-from asimov.utils import update
+from asimov.utils import diff_dict, update
 from asimov.strategies import expand_strategy
 from copy import deepcopy
 from datetime import datetime
@@ -408,7 +408,14 @@ def apply_page(file, event=None, ledger=None, update_page=False, name=None, iter
                 history[version]["date changed"] = datetime.now().isoformat()
 
                 ledger.data["history"][event_obj.name] = history
-                update(ledger.events[event_obj.name], event_obj.meta)
+                # Store what the event sets itself: its meta has the project
+                # defaults merged in, and copying those into the ledger would
+                # stop the event following them (asimov#327).
+                own_meta = {k: v for k, v in event_obj.meta.items() if k != "ledger"}
+                update(
+                    ledger.events[event_obj.name],
+                    diff_dict(ledger.get_defaults(), own_meta),
+                )
                 ledger.events[event_obj.name]["productions"] = analyses
                 ledger.events[event_obj.name].pop("ledger", None)
                 ledger.save()
