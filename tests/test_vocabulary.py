@@ -220,6 +220,22 @@ class CheckTests(unittest.TestCase):
             self.kinds({"likelihood": {"iterations": 10}}, pipeline="bayeswave"), {}
         )
 
+    def test_download_is_shared_by_data_pipelines(self):
+        for pipeline in ("gwdata", "gaiadata"):
+            self.assertEqual(
+                self.kinds({"download": ["frames"]}, pipeline=pipeline), {}, pipeline
+            )
+
+    def test_command_pipeline_keys_are_known(self):
+        document = {
+            "kind": "analysis",
+            "name": "fit",
+            "command": ["fit", "--output", "{outputs.result}"],
+            "outputs": {"result": "result.hdf", "log": {"path": "fit.log", "retention": "keep"}},
+        }
+        self.assertEqual(self.kinds(document), {})
+        self.assertEqual(self.kinds(document, pipeline="command"), {})
+
     def test_section_given_scalar(self):
         found = self.kinds({"likelihood": 4})
         self.assertEqual(found["likelihood"][0], "type")
