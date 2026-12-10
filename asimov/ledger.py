@@ -5,6 +5,7 @@ Code for the project ledger.
 import yaml
 
 import copy
+import collections.abc
 import contextlib
 import os
 import shutil
@@ -112,6 +113,36 @@ class Ledger:
         raise ValueError(f"Unsupported ledger engine: {engine}")
 
 
+def _own_settings(defaults, merged, explicit):
+    """
+    The settings in ``merged`` which are not simply inherited from ``defaults``.
+
+    Those in ``explicit`` were set by the event itself, so are kept.
+    """
+    own = {}
+    for key, value in merged.items():
+        default = defaults.get(key) if isinstance(defaults, collections.abc.Mapping) else None
+        if key in explicit:
+            if (
+                isinstance(value, collections.abc.Mapping)
+                and isinstance(explicit[key], collections.abc.Mapping)
+                and isinstance(default, collections.abc.Mapping)
+            ):
+                own[key] = _own_settings(default, value, explicit[key])
+            else:
+                own[key] = value
+        elif key in (defaults or {}):
+            if isinstance(value, collections.abc.Mapping) and isinstance(default, collections.abc.Mapping):
+                nested = _own_settings(default, value, {})
+                if nested:
+                    own[key] = nested
+            elif value != default:
+                own[key] = value
+        else:
+            own[key] = value
+    return own
+
+
 class YAMLLedger(Ledger):
     def __init__(self, location=None):
         if not location:
@@ -123,6 +154,11 @@ class YAMLLedger(Ledger):
             text = ledger_file.read()
         self.data = self._parse(text, with_defaults=True)
         self._remember(on_disk=text, own=text, own_has_defaults=True)
+        # What the events set themselves, and the defaults they were read with:
+        # save() stores only the former, so defaults never end up in an event.
+        raw = yaml.safe_load(text)
+        self._explicit = {ev["name"]: ev for ev in raw.get("events", [])}
+        self._read_defaults = copy.deepcopy(self._defaults_from(raw))
 
         self.events = {ev["name"]: ev for ev in self.data["events"]}
         self._events_cache = None
@@ -285,6 +321,7 @@ class YAMLLedger(Ledger):
                     on_disk = ledger_file.read()
                 merged = self._behind_file or on_disk != self._on_disk
                 output = self._combine(on_disk, own) if merged else own
+                output = self._without_inherited(output)
                 # First produce a backup of the ledger
                 shutil.copy(self.location, self.location + ".bak")
                 with open(self.location + "_tmp", "w") as ledger_file:
@@ -293,6 +330,25 @@ class YAMLLedger(Ledger):
                     # os.fsync(ledger_file.fileno())
                 os.replace(self.location + "_tmp", self.location)
             self._remember(output, own, own_has_defaults=False, merged=merged)
+
+    def _without_inherited(self, text):
+        """
+        The ledger text with each event reduced to what it sets itself.
+
+        Events are held with the project's defaults merged in underneath, so
+        writing them as they are would copy the defaults into every event, and
+        a later change to a default would no longer reach it (asimov#327).
+        Anything the event had in the file already is kept, even where it
+        happens to equal the default.
+        """
+        data = yaml.safe_load(text)
+        defaults = self._read_defaults
+        data["events"] = [
+            _own_settings(defaults, event, self._explicit.get(event.get("name"), {}))
+            for event in data.get("events", [])
+        ]
+        self._explicit = {ev["name"]: ev for ev in data["events"]}
+        return yaml.dump(data, default_flow_style=False)
 
     def add_subject(self, subject):
         """Add a new subject to the ledger."""
