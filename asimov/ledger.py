@@ -466,7 +466,7 @@ class YAMLLedger(Ledger):
         Update an event in the ledger with a changed event object.
         """
         before = copy.deepcopy(self.events.get(event.name))
-        self.events[event.name] = self._own_event_dict(event)
+        self.events[event.name] = event.to_dict()
         self._note_change("event", event.name, before, self.events[event.name])
         self._invalidate_events_cache()
         self.save()
@@ -727,23 +727,12 @@ class YAMLLedger(Ledger):
         self._explicit = {ev["name"]: ev for ev in data["events"]}
         return yaml.dump(data, default_flow_style=False)
 
-    def _own_event_dict(self, event):
-        """
-        What an event sets itself, to be stored in the ledger.
-
-        An event is read with the project's defaults merged in underneath. Storing
-        them too would make them look like settings of the event, so a later change to
-        a default would no longer reach it, as the database ledger does not
-        either (asimov#327).
-        """
-        return diff_dict(self.get_defaults(), event.to_dict())
-
     def add_subject(self, subject):
         """Add a new subject to the ledger."""
         if "events" not in self.data:
             self.data["events"] = []
 
-        self.events[subject.name] = self._own_event_dict(subject)
+        self.events[subject.name] = subject.to_dict()
         self._invalidate_events_cache()
         self.save()
 
@@ -782,7 +771,7 @@ class YAMLLedger(Ledger):
             self._invalidate_project_analyses_cache()
         else:
             event.add_production(analysis)
-            self.events[event.name] = self._own_event_dict(event)
+            self.events[event.name] = event.to_dict()
             self._invalidate_events_cache()
         self.save()
 
