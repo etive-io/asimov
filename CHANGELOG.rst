@@ -1,3 +1,45 @@
+0.8.5
+=====
+
+This is a bug-fix release for the v0.8 series. The fix is backported from the main development
+line, and concerns how a database ledger keeps settings when an event is updated.
+
+Bug Fixes
+---------
+
+Ledgers
+^^^^^^^
+
+**Analyses Stay Pinned After an Update on a Database Ledger**
+  ``asimov apply --update`` keeps an existing analysis on the settings it was using, which
+  includes the project defaults at the time. A database ledger then stored the analysis as its
+  difference from its event, and the event includes the project defaults, so a pinned value which
+  equalled a default was dropped and the analysis followed the default again when it changed. For
+  example, after an update a spin 1 prior maximum of 0.99 became 0.8 when the project default
+  changed to 0.8, where a YAML ledger kept 0.99. An analysis now keeps writing the settings it
+  was stored with, or which an update pinned, even where they equal a default, so both ledgers
+  agree. This also stops a YAML ledger unpinning an analysis when it is saved again, for example
+  by the monitor. Without ``--update`` an analysis still follows the project defaults, as before.
+  This resolves the part of the 0.8.4 known issue which follows an update, and the
+  ``apply --update`` case on a YAML ledger which it describes.
+
+Known Issues
+------------
+
+**Changing Defaults Affects Existing Analyses**
+  Without ``--update``, changing a project or pipeline default still changes the settings
+  reported for analyses which already exist, including finished ones, on a database ledger, and
+  for pipeline defaults on a YAML ledger. Their run directories and configuration files are not
+  rewritten, but rebuilding an analysis would use the new values. Keep a note of the defaults in
+  force before changing them
+  (`github#341 <https://github.com/etive-io/asimov/issues/341>`_).
+
+GitHub Pull Requests
+--------------------
+
++ Change from the main development line:
+  `github#390 <https://github.com/etive-io/asimov/pull/390>`_
+
 0.8.4
 =====
 
