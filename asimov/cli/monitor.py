@@ -449,11 +449,6 @@ def monitor(ctx, event, update, dry_run, chain):
                         except Exception:
                             logger.warning("The %s hook failed", hook.name, exc_info=True)
 
-    # Once per pass, not once per project analysis: the report covers the
-    # whole project and is by far the most expensive step here.
-    if chain:
-        ctx.invoke(report.html)
-
     for event in sorted(ledger.get_event(event), key=lambda e: e.name):
         click.secho(f"{event.name}", bold=True)
         on_deck = [
@@ -567,8 +562,10 @@ def monitor(ctx, event, update, dry_run, chain):
                             traceback_text = "Traceback:\n" + "\n".join(traceback_lines)
                             logger.warning(traceback_text)
 
-        if chain:
-            ctx.invoke(report.html)
+    # The report covers the whole project, so build it once per pass, after
+    # every event has been monitored and its state saved (#393).
+    if chain:
+        ctx.invoke(report.html)
 
     # run the cbcflow hook once to update all the info if needed
     if "hooks" in ledger.data:
