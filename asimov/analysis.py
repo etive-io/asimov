@@ -213,6 +213,29 @@ def restore_derived_settings(own, inherited, removed):
             own.setdefault(section, {})[key] = deepcopy(value)
 
 
+def _keep_explicit(dictionary, full, explicit):
+    """
+    Put into ``dictionary``, in place, each setting named in ``explicit`` which
+    ``diff_dict`` removed because it equals a default, taking its current value
+    from ``full``.
+    """
+    if not isinstance(explicit, dict):
+        return
+    for key, value in explicit.items():
+        if key not in full:
+            continue
+        if isinstance(value, dict) and isinstance(full[key], dict):
+            nested = dictionary.get(key)
+            if nested is None:
+                nested = {}
+            if isinstance(nested, dict):
+                _keep_explicit(nested, full[key], value)
+                if nested:
+                    dictionary[key] = nested
+        else:
+            dictionary[key] = deepcopy(full[key])
+
+
 class Analysis:
     """
     The base class for all other types of analysis.
@@ -1588,8 +1611,13 @@ class Analysis:
         #     )
 
         defaults = update(defaults, deepcopy(self.event.meta))
+        full = dictionary
         dictionary = diff_dict(defaults, dictionary)
-        
+        # What was stored for this analysis stays stored, even where it now
+        # equals a default: it was set on the analysis (by ``apply --update``,
+        # which pins it), so it must not go back to following the default.
+        _keep_explicit(dictionary, full, getattr(self, "_explicit", None))
+
         # Ensure critical fields are always saved, even if they match defaults
         # This is necessary to support old ledgers and ensure status updates persist
         dictionary["status"] = self.status
@@ -1699,6 +1727,8 @@ class SimpleAnalysis(Analysis):
         for subject_only in SUBJECT_ONLY_KEYS:
             self.meta.pop(subject_only, None)
         self.meta = update(self.meta, deepcopy(kwargs))
+        # What the analysis itself sets, as opposed to what it inherits
+        self._explicit = deepcopy(kwargs)
 
         self.pipeline = pipeline.lower()
         from asimov.pipelines import get_pipeline_class
