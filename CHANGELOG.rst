@@ -2,7 +2,8 @@
 =====
 
 This is a bug-fix release for the v0.8 series. The fix is backported from the main development
-line, and concerns how a database ledger keeps settings when an event is updated.
+line. One concerns how a database ledger keeps settings when an event is updated; the others
+concern the monitor.
 
 Bug Fixes
 ---------
@@ -23,6 +24,23 @@ Ledgers
   This resolves the part of the 0.8.4 known issue which follows an update, and the
   ``apply --update`` case on a YAML ledger which it describes.
 
+Monitoring
+^^^^^^^^^^
+
+**Monitoring Only Queries the Configured HTCondor Scheduler for History**
+  When an analysis's job was no longer in the queue, asimov looked for its resource usage in the
+  history of the configured scheduler and, failing that, of every other scheduler the collector
+  knew of, one after another with no timeout. On a large pool a single slow scheduler could block
+  ``asimov monitor`` for hours. HTCondor cluster IDs are only unique within a scheduler, so
+  another scheduler could also return the history of an unrelated job. Only the configured
+  scheduler is now queried. If it has no record, the usage is not recorded, and monitoring carries
+  on (`github#392 <https://github.com/etive-io/asimov/issues/392>`_).
+
+**The Project Report Is Built Once Per Chained Monitor Pass**
+  ``asimov monitor --chain`` rebuilt the report for the whole project after every event, so the
+  time a pass took grew with the square of the number of events. The report is now built once,
+  after every event has been monitored (`github#393 <https://github.com/etive-io/asimov/issues/393>`_).
+
 Known Issues
 ------------
 
@@ -38,7 +56,8 @@ GitHub Pull Requests
 --------------------
 
 + Change from the main development line:
-  `github#390 <https://github.com/etive-io/asimov/pull/390>`_
+  `github#390 <https://github.com/etive-io/asimov/pull/390>`_,
+  `github#394 <https://github.com/etive-io/asimov/pull/394>`_
 
 0.8.4
 =====
