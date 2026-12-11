@@ -270,11 +270,12 @@ Asimov repeats a cycle until there's nothing left to do:
 #. **Monitor** the running analyses, and check whether each has produced its outputs.
 
 ``--chain`` asks for all three of these, ``--until-idle`` keeps going until nothing is running and nothing else can start, and ``--interval 2`` waits two seconds between cycles.
-It takes a few seconds, and ends with
+It takes a few seconds, and ends with a line saying that everything finished.
+The number of passes it took depends on how quickly each analysis completes, so it can vary from run to run:
 
 .. code-block:: text
 
-   ● Idle after 4 passes: everything finished
+   everything finished
 
 Notice that ``fit-constant`` and ``fit-line`` were submitted together, as neither depends on the other, while ``compare`` waited for both of them.
 
