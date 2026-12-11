@@ -1,3 +1,67 @@
+0.8.4
+=====
+
+This is a bug-fix release for the v0.8 series. The fixes are backported from the main
+development line, and all concern how a YAML or database ledger keeps settings when an event
+is updated.
+
+Bug Fixes
+---------
+
+Ledgers
+^^^^^^^
+
+**Finished Analyses Keep the Settings They Ran With**
+  ``asimov apply --update`` and ``--update-unstarted`` stored only the old event's settings in
+  analyses which must not change, so any setting the old event didn't give was taken from the
+  updated event. On a YAML ledger a value an analysis had used from a pipeline default was
+  replaced by the event's value. On both ledgers a newly added setting, such as a start
+  frequency from a PEConfigurator recommendation, appeared on analyses which had already run, so
+  their record no longer matched what they ran with. For every setting the update changes, the
+  analysis now keeps the value it was using, or is recorded as not having set it. An unstarted
+  analysis which takes the new settings is compared against everything it inherited, so a pipeline
+  default is no longer mistaken for the analysis's own setting; this also fixes a pipeline default
+  beating a new event value on a database ledger.
+
+**Event Bookkeeping Isn't Frozen Into Analyses**
+  With the change above, ``apply --update`` on a YAML ledger gave every finished or running
+  analysis ``productions: null`` and ``working directory: null``, and the null working directory
+  overrode the event's real one. The settings which identify an event or say where it is kept
+  are now left out.
+
+**Project Defaults Aren't Copied Into Events on a YAML Ledger**
+  A YAML ledger held events with the project defaults merged in and wrote them back as they were,
+  so any save after a reload, such as adding an analysis or ``apply --update``, copied the defaults
+  into the event and a later change to a default never reached it. Only what an event sets itself
+  is now saved, keeping anything the file already set explicitly. The database ledger already
+  worked this way. This resolves the YAML ledger part of the 0.8.3 known issue
+  (`github#327 <https://github.com/etive-io/asimov/issues/327>`_).
+
+Known Issues
+------------
+
+**Changing Defaults Affects Existing Analyses**
+  On a database ledger, the default, changing a project or pipeline default also changes the
+  settings reported for analyses which already exist, including finished ones. On a YAML ledger
+  this happens with pipeline defaults. Their run directories and configuration files are not
+  rewritten, but rebuilding an analysis would use the new values. Keep a note of the defaults in
+  force before changing them
+  (`github#341 <https://github.com/etive-io/asimov/issues/341>`_). An explicit setting added to
+  an event with ``apply --update`` on a YAML ledger which equals the current default is not
+  stored, so it follows the default.
+
+GitHub Pull Requests
+--------------------
+
++ Changes from the main development line:
+  `github#382 <https://github.com/etive-io/asimov/pull/382>`_,
+  `github#384 <https://github.com/etive-io/asimov/pull/384>`_ and
+  `github#387 <https://github.com/etive-io/asimov/pull/387>`_
++ Their backports to this branch:
+  `github#383 <https://github.com/etive-io/asimov/pull/383>`_,
+  `github#385 <https://github.com/etive-io/asimov/pull/385>`_ and
+  `github#388 <https://github.com/etive-io/asimov/pull/388>`_
+
 0.8.3
 =====
 
