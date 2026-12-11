@@ -542,8 +542,9 @@ class HTCondor(Scheduler):
         """
         Collect history information for a completed HTCondor job.
 
-        The method first tries the configured schedd; if no history is found
-        there it searches all available schedds.
+        Only the configured schedd is queried. HTCondor cluster IDs are scoped
+        to a single schedd, so a cluster ID found on another schedd could belong
+        to an unrelated job, and querying remote schedds can block for hours.
 
         Parameters
         ----------
@@ -562,7 +563,7 @@ class HTCondor(Scheduler):
         Raises
         ------
         ValueError
-            If no history record is found for *cluster_id*.
+            If no history record is found for *cluster_id* on the configured schedd.
         """
         constraint = f"ClusterId == {cluster_id}"
 
@@ -571,22 +572,6 @@ class HTCondor(Scheduler):
             jobs = list(self.schedd.history(constraint, projection=self._HISTORY_CLASSADS))
         except Exception:
             jobs = []
-
-        # If nothing found, search all available schedds
-        if not jobs:
-            try:
-                collectors = htcondor.Collector().locateAll(htcondor.DaemonTypes.Schedd)
-            except htcondor.HTCondorLocateError:
-                collectors = []
-
-            for collector in collectors:
-                try:
-                    schedd = htcondor.Schedd(collector)
-                    jobs = list(schedd.history(constraint, projection=self._HISTORY_CLASSADS))
-                    if jobs:
-                        break
-                except htcondor.HTCondorIOError:
-                    continue
 
         if not jobs:
             raise ValueError(
@@ -1512,7 +1497,7 @@ class LocalProcessScheduler(Scheduler):
         Raises
         ------
         ValueError
-            If no history record is found for *cluster_id*.
+            If no history record is found for *cluster_id* on the configured schedd.
         """
         with self._lock:
             record = self._history.get(cluster_id)
