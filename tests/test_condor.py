@@ -86,38 +86,18 @@ class CollectHistoryTests(unittest.TestCase):
         self.assertAlmostEqual(result["gpus"], 0.0)
         self.assertIn("end", result)
 
-    def test_collect_history_falls_back_to_other_schedds(self):
-        """collect_history searches other schedds when the primary returns nothing."""
-        job_ad = self._make_job_ad(
-            completion_date=1700000000,
-            cpus_provisioned=2.0,
-            gpus_provisioned=1.0,
-            remote_wall_clock=1800.0,
-            suspension_time=600.0,
-        )
-
+    def test_collect_history_does_not_query_other_schedds(self):
+        """collect_history only queries the configured schedd (#392)."""
         scheduler = HTCondorScheduler(schedd_name=None)
-        # Primary schedd returns empty list
         mock_primary_schedd = MagicMock()
         mock_primary_schedd.history.return_value = []
         scheduler._schedd = mock_primary_schedd
 
-        # Fallback schedd returns the job
-        mock_fallback_schedd = MagicMock()
-        mock_fallback_schedd.history.return_value = [job_ad]
-
         with patch("asimov.scheduler.htcondor") as mock_htcondor:
-            mock_htcondor.Collector.return_value.locateAll.return_value = [MagicMock()]
-            mock_htcondor.Schedd.return_value = mock_fallback_schedd
-            mock_htcondor.HTCondorLocateError = Exception
-            mock_htcondor.HTCondorIOError = Exception
-
-            result = scheduler.collect_history(12345)
-
-        # runtime = 1800 - 600 = 1200
-        self.assertAlmostEqual(result["runtime"], 1200.0)
-        self.assertAlmostEqual(result["cpus"], 2.0)
-        self.assertAlmostEqual(result["gpus"], 1.0)
+            with self.assertRaises(ValueError):
+                scheduler.collect_history(12345)
+            mock_htcondor.Collector.assert_not_called()
+            mock_htcondor.Schedd.assert_not_called()
 
     def test_collect_history_raises_when_no_history(self):
         """collect_history raises ValueError when no history is found anywhere."""

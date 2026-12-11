@@ -276,6 +276,8 @@ def _update_event_in_database_ledger(ledger, event_obj, update_unstarted=False):
         _freeze_replaced_settings(ledger, merged, pipeline, old_event, new_meta)
         production.meta.clear()
         production.meta.update(merged)
+        # Pinned: kept in the ledger even where it equals a project default
+        production._explicit = deepcopy(merged)
 
     history = ledger.data.setdefault("history", {})
     event_history = history.setdefault(event_obj.name, {})
